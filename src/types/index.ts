@@ -209,6 +209,8 @@ export interface BatteryStation {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /** @see SwappingStation.isoCountryCode */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   available: number;
@@ -735,6 +737,12 @@ export interface SwappingStation {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /**
+   * The country the row itself states, **absent when it states none** (most
+   * rows today). Never derived from the city or the position here: where a
+   * station is, is decided in @/lib/country-bounds.
+   */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   readyBatteries: number;
@@ -756,6 +764,8 @@ export interface FastChargingCabinet {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /** @see SwappingStation.isoCountryCode */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   availablePorts: number;

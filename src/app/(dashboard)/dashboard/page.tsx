@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { Bike, BatteryCharging, Users, Cpu } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { MetricCard } from '@/components/dashboard/MetricCard';
@@ -14,6 +15,7 @@ import { LoadError, SectionLoadError } from '@/components/ui/LoadError';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useVehicleTerm } from '@/hooks/useVehicleTerm';
 import { useSection } from '@/hooks/useSection';
+import { useFleetSites } from '@/hooks/useFleetSites';
 import { dashboardApi, fleetApi, stationsApi } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 // ─────────────────────────────────────────────────────────────────────────────
@@ -30,6 +32,15 @@ export default function DashboardPage() {
   const health   = useSection('[Dashboard] battery health', () => dashboardApi.getBatteryHealth());
   const vehicles = useSection('[Dashboard] vehicles',       () => fleetApi.list());
   const stations = useSection('[Dashboard] stations',       () => stationsApi.list());
+
+  // Only the stations of the fleet's own country are drawn (FAQ-5), and none
+  // until that country is known: the map frames its markers once, and must not
+  // frame another country's.
+  const { inFleetCountry, countryPending } = useFleetSites();
+  const mapStations = useMemo(
+    () => (countryPending ? [] : inFleetCountry(stations.data ?? [])),
+    [countryPending, inFleetCountry, stations.data],
+  );
 
   // The KPIs are this page's data — a 403 on them means the account may not see it.
   if (metrics.error !== undefined && isForbiddenError(metrics.error)) {
@@ -120,7 +131,7 @@ export default function DashboardPage() {
               retrying={mapFailures.some((s) => s.loading)}
             />
           )}
-          <LiveFleetMap vehicles={vehicles.data ?? []} stations={stations.data ?? []} />
+          <LiveFleetMap vehicles={vehicles.data ?? []} stations={mapStations} />
         </Card>
 
         {metricsPending ? (

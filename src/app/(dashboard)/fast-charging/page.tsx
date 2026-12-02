@@ -15,6 +15,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Pagination } from '@/components/ui/Pagination';
 import { LoadError } from '@/components/ui/LoadError';
 import { useI18n } from '@/i18n/I18nProvider';
+import { useFleetSites } from '@/hooks/useFleetSites';
 import { fastChargingApi } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { cn } from '@/lib/cn';
@@ -29,7 +30,11 @@ const PAGE_SIZE = 9; // 3-column grid — fills rows evenly
 
 export default function FastChargingPage() {
   const { t } = useI18n();
-  const [cabinets, setCabinets] = useState<FastChargingCabinet[]>([]);
+  // Every pile the endpoint answered with. The page works on `cabinets` below:
+  // the ones in the fleet's own country (FAQ-5).
+  const [allCabinets, setAllCabinets] = useState<FastChargingCabinet[]>([]);
+  const { inFleetCountry, countryPending } = useFleetSites();
+  const cabinets = useMemo(() => inFleetCountry(allCabinets), [inFleetCountry, allCabinets]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewMode>('map');
   const [tab, setTab] = useState<FilterTab>('all');
@@ -39,7 +44,10 @@ export default function FastChargingPage() {
   // was the raw English `err.message` over a row of 0 KPIs (FA-312).
   const [loadError, setLoadError] = useState<unknown>(undefined);
   /** The piles have loaded at least once; until then the counts are unknown. */
-  const [loaded, setLoaded] = useState(false);
+  const [pilesLoaded, setPilesLoaded] = useState(false);
+  // "Loaded" also needs the fleet's country: until it is known the list cannot
+  // be narrowed to it.
+  const loaded = pilesLoaded && !countryPending;
   const [reloadKey, setReloadKey] = useState(0);
   const [forbidden, setForbidden] = useState(false);
 
@@ -51,8 +59,8 @@ export default function FastChargingPage() {
         const fcData = await fastChargingApi.list();
         if (!cancelled) {
           setLoadError(undefined);
-          setLoaded(true);
-          setCabinets(fcData);
+          setPilesLoaded(true);
+          setAllCabinets(fcData);
         }
       } catch (err) {
         logger.error('[FastCharging] Failed to load data:', err);
@@ -193,7 +201,7 @@ export default function FastChargingPage() {
 
       {/* Content */}
       <div className="mt-5">
-        {loading && !loaded ? (
+        {(loading && !loaded) || (pilesLoaded && countryPending) ? (
           <Card className="p-5">
             <Skeleton className="h-[420px] w-full rounded-xl" />
           </Card>

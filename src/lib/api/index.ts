@@ -61,6 +61,7 @@ import type {
   FleetProfile,
   GpsSignal,
   IoTDevice,
+  IsoCountryCode,
   SessionKind,
   SessionStatus,
   FastChargingCabinet,
@@ -204,6 +205,10 @@ interface ApiCabinet {
   district?: string;
   city?: string;
   province?: string;
+  // Country — not sent today; read when a row states one. See readSiteCountry.
+  iso_country_code?: unknown;
+  country_code?: unknown;
+  country?: unknown;
   // Coordinates — real API returns lat/lng as strings
   lat?: string | number;
   lng?: string | number;
@@ -242,6 +247,10 @@ interface ApiPile {
   district?: string;
   city?: string;
   province?: string;
+  // Country — not sent today; read when a row states one. See readSiteCountry.
+  iso_country_code?: unknown;
+  country_code?: unknown;
+  country?: unknown;
   // Coordinates — backend returns lat/lng strings; older shape used latitude/longitude numbers
   lat?: string | number;
   lng?: string | number;
@@ -626,6 +635,33 @@ function readSiteCoordinates(
   return readPosition([s.lat, s.lng], [s.latitude, s.longitude]);
 }
 
+/**
+ * The country a cabinet or pile row states for itself, or **undefined**.
+ *
+ * Neither list sends one today, and the backend's scoping of both to the
+ * fleet's country may not add one: the client places a station by its position
+ * (@/lib/country-bounds). If a row does name its country, that is better
+ * evidence than a position, so it is read: an ISO alpha-2 code under
+ * `iso_country_code`, `country_code` or `country`, or a `country` block with a
+ * `code`, as on `/fleet-admin/me`. A country *name*, or anything else, is
+ * ignored rather than guessed at.
+ */
+function readSiteCountry(
+  s: { iso_country_code?: unknown; country_code?: unknown; country?: unknown },
+): IsoCountryCode | undefined {
+  const block = asRecord(s.country);
+  const candidates = [
+    s.iso_country_code,
+    s.country_code,
+    block ? block.iso_country_code ?? block.code ?? block.iso_code : s.country,
+  ];
+  for (const raw of candidates) {
+    const iso = typeof raw === 'string' ? toIsoCountryCode(raw) : undefined;
+    if (iso) return iso;
+  }
+  return undefined;
+}
+
 function mapCabinet(c: ApiCabinet): SwappingStation {
   return {
     id:                 String(c.id),
@@ -636,6 +672,7 @@ function mapCabinet(c: ApiCabinet): SwappingStation {
     // stamping a coordinate: the wrong *name* reads as fact in a list, an export
     // and a search, and nothing about it looks like a placeholder.
     city:               c.city ?? '',
+    isoCountryCode:     readSiteCountry(c),
     coordinates:        readSiteCoordinates(c),
     readyBatteries:     c.ready_batteries     ?? c.ready_batteries_count     ?? 0,
     chargingBatteries:  c.charging_batteries  ?? c.charging_batteries_count  ?? 0,
@@ -661,6 +698,7 @@ function toBatteryStation(s: SwappingStation): BatteryStation {
     name:               s.name,
     district:           s.district,
     city:               s.city,
+    isoCountryCode:     s.isoCountryCode,
     coordinates:        s.coordinates,
     available:          s.readyBatteries,
     charging:           s.chargingBatteries,
@@ -694,6 +732,7 @@ function mapPile(p: ApiPile): FastChargingCabinet {
     name:                 p.name ?? `Pile ${p.id}`,
     district:             p.district ?? p.address ?? p.location ?? '',
     city:                 p.city ?? '',
+    isoCountryCode:       readSiteCountry(p),
     coordinates:          readSiteCoordinates(p),
     availablePorts:       available,
     chargingPorts:        charging,
