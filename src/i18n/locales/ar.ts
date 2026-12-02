@@ -916,7 +916,22 @@ const ar: Translations = {
     statusPending: 'قيد الانتظار',
     statusFailed: 'فشل',
     statusCancelled: 'ملغي',
+    // عملية شحن لم تُدفع قبل انتهاء مهلة الدفع. لا يوجد ما يُدفع.
+    statusExpired: 'منتهية',
     statusOther: 'أخرى ({{value}})',
+    refresh: 'تحديث',
+    // إلغاء عملية شحن قيد الانتظار. ‏{{status}} أحد أسماء الحالات أعلاه.
+    cancelTopUpTitle: 'إلغاء عملية الشحن هذه؟',
+    cancelTopUpDescription:
+      '{{amount}} للسائق {{driver}}. ستُغلق عملية الدفع المعلّقة. وإذا خُصم المبلغ من البطاقة بعد ذلك فسيُضاف إلى المحفظة.',
+    cancelTopUpConfirm: 'إلغاء الشحن',
+    cancelTopUpKeep: 'إبقاء العملية',
+    cancelTopUpDone: 'تم إلغاء عملية الشحن.',
+    cancelTopUpFailed: 'لم يتم إلغاء عملية الشحن.',
+    cancelTopUpNotPending: 'لم تعد عملية الشحن هذه قيد الانتظار، وحالتها الآن «{{status}}». تم تحديث القائمة.',
+    cancelTopUpNotPendingUnknown: 'لم تعد عملية الشحن هذه قيد الانتظار. تم تحديث القائمة.',
+    cancelTopUpNotYours: 'لا يمكن إلغاء عملية الشحن هذه إلا من حساب المشرف الذي بدأها.',
+    cancelTopUpUnavailable: 'لا يمكن إلغاء عمليات الشحن من هذه اللوحة حالياً.',
     helpTitle: 'هل تحتاج مساعدة في المعاملات؟',
     helpDescription: 'فريق العمليات المالية متاح 24/7 لحل مشكلات الشحن أو تعديل أرصدة المحفظة للسائقين.',
     contactFinanceTeam: 'تواصل مع فريق المالية',

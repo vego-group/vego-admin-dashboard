@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   TrendingUp, ShoppingCart, Users2,
-  Download, CheckCircle2, Clock, XCircle, HelpCircle,
+  Download, CheckCircle2, Clock, XCircle, HelpCircle, TimerOff, RefreshCw, X,
   ArrowUp, ArrowDown, Minus, AlertTriangle, Calendar, Info,
 } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Pagination } from '@/components/ui/Pagination';
@@ -20,8 +21,11 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { cn } from '@/lib/cn';
 import { useFleetContext } from '@/hooks/useFleetContext';
 import { bidiIsolate, formatNumber, parseBackendDate } from '@/lib/format';
-import { apiTransactionType, driversApi, walletApi, walletFilterErrorFrom } from '@/lib/api';
+import {
+  apiTransactionType, cancelTopUpRefusalFrom, driversApi, walletApi, walletFilterErrorFrom,
+} from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
+import { useAuthStore } from '@/store/auth';
 import { fractionDigitsOf, fromMinorUnits, toMinorUnits } from '@/lib/money';
 import type {
   CurrencyCode, Driver, TransactionType, TransactionStatus, WalletTransaction, WalletStats,
@@ -108,11 +112,16 @@ function csvType(tx: WalletTransaction): string {
 
 // `unknown` is a status the backend sent that we don't know. It renders neutral,
 // with the raw value in its label — see `statusLabel`.
+//
+// `expired` is a top-up nobody paid in time: it never moved the balance and
+// there is nothing left to pay, so it is grey like `cancelled`, never the amber
+// of something still waiting (FAQ-2).
 const STATUS_ICON: Record<TransactionStatus, React.ElementType> = {
   completed: CheckCircle2,
   pending:   Clock,
   failed:    XCircle,
   cancelled: XCircle,
+  expired:   TimerOff,
   unknown:   HelpCircle,
 };
 
@@ -121,6 +130,7 @@ const STATUS_CLASS: Record<TransactionStatus, string> = {
   pending:   'text-amber-600   dark:text-amber-400',
   failed:    'text-rose-600    dark:text-rose-400',
   cancelled: 'text-slate-500   dark:text-slate-400',
+  expired:   'text-slate-500   dark:text-slate-400',
   unknown:   'text-slate-500   dark:text-slate-400',
 };
 
@@ -129,11 +139,28 @@ const STATUS_I18N: Record<TransactionStatus, string> = {
   pending:   'wallet.statusPending',
   failed:    'wallet.statusFailed',
   cancelled: 'wallet.statusCancelled',
+  expired:   'wallet.statusExpired',
   unknown:   'wallet.statusOther',
 };
 
+/**
+ * Whether to offer Cancel on a row (FAQ-2): a pending top-up, unless the row
+ * says it is not this admin's. Only the admin who started a top-up can cancel
+ * it; where the row does not say who did, the button is offered and the
+ * backend's `404 topup_not_found` settles it.
+ */
+function canOfferCancel(tx: WalletTransaction, adminId: string | undefined): boolean {
+  if (tx.type !== 'top_up' || tx.status !== 'pending') return false;
+  if (tx.adminId === null) return false;                 // no admin started it
+  if (tx.adminId === undefined || !adminId) return true; // not stated: the server decides
+  return tx.adminId === adminId;
+}
+
+/** A row's status as the mapper read it: one we know, or `unknown` with the raw value. */
+type RowStatus = Pick<WalletTransaction, 'status' | 'rawStatus'>;
+
 /** The backend's own status for an unknown one — the CSV and the label both show it. */
-function rawStatusOf(tx: WalletTransaction): string {
+function rawStatusOf(tx: RowStatus): string {
   return tx.status === 'unknown' ? (tx.rawStatus ?? '') : tx.status;
 }
 
@@ -142,7 +169,7 @@ function rawStatusOf(tx: WalletTransaction): string {
  * are typed complete, but a row can still carry a value they lack at runtime, so
  * a miss falls through to the neutral label rather than an undefined key.
  */
-function statusLabel(tx: WalletTransaction, t: (key: string, params?: Record<string, string>) => string): string {
+function statusLabel(tx: RowStatus, t: (key: string, params?: Record<string, string>) => string): string {
   const key = STATUS_I18N[tx.status];
   if (key && tx.status !== 'unknown') return t(key);
   return t('wallet.statusOther', { value: bidiIsolate(rawStatusOf(tx) || '—') });
@@ -366,6 +393,22 @@ export default function WalletPage() {
   const [reloadKey, setReloadKey] = useState(0);
   // The CSV export failed for a reason other than a refused filter (FA-414).
   const [exportError, setExportError] = useState<unknown>(null);
+  // Bumped by Refresh, which reads the stats and the driver roster again too.
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Cancelling a pending top-up (FAQ-2). Nothing here remembers a status: a
+  // cancelled or expired top-up whose payment still confirms becomes
+  // `completed`, so every outcome ends by reading the ledger again.
+  const adminId = useAuthStore((s) => s.user?.id) || undefined;
+  const [cancelTarget, setCancelTarget] = useState<WalletTransaction | null>(null);
+  const [cancelling, setCancelling]     = useState(false);
+  const [cancelError, setCancelError]   = useState<string[] | null>(null);
+  /** Rows the backend said are not this admin's to cancel (`404 topup_not_found`). */
+  const [notCancellable, setNotCancellable] = useState<ReadonlySet<string>>(() => new Set());
+  /** The cancel route is missing on this backend: no Cancel on any row. */
+  const [cancelUnavailable, setCancelUnavailable] = useState(false);
+  /** What the last cancel came to, said above the table until dismissed. */
+  const [notice, setNotice] = useState<{ tone: 'success' | 'info'; text: string } | null>(null);
 
   // Filters
   const [fromDate, setFromDate] = useState(defaultFrom);
@@ -392,7 +435,8 @@ export default function WalletPage() {
     type:     apiType,
   }), [fromDate, toDate, driverFilter, statusFilter, apiType]);
 
-  // Stats and the driver roster are filter-independent, so they load once.
+  // Stats and the driver roster are filter-independent, so they load once, and
+  // again on Refresh.
   // Crucially the roster comes from the *drivers* endpoint: deriving it from
   // whatever transactions happened to be on screen meant a driver whose activity
   // fell past the cap could not be selected, while the dropdown looked complete.
@@ -410,7 +454,7 @@ export default function WalletPage() {
       else logger.error('[Wallet] Failed to load drivers for the filter:', driversRes.reason);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [refreshKey]);
 
   // Anything that changes what should be on screen puts the table back into
   // loading; the fetch effect clears it. Declared first so it runs before it.
@@ -477,6 +521,59 @@ export default function WalletPage() {
   };
 
   const setFilter = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setPage(1); };
+
+  /** Read everything on the page again: the ledger, the totals, the roster. */
+  const refresh = () => {
+    setRefreshKey((k) => k + 1);
+    setReloadKey((k) => k + 1);
+  };
+
+  const closeCancel = () => {
+    if (cancelling) return;
+    setCancelTarget(null);
+    setCancelError(null);
+  };
+
+  const handleCancelTopUp = async () => {
+    if (!cancelTarget || cancelling) return;
+    const target = cancelTarget;
+    setCancelling(true);
+    setCancelError(null);
+    /** Close the dialog, say what happened, and read the ledger again. */
+    const settle = (next: { tone: 'success' | 'info'; text: string }) => {
+      setCancelTarget(null);
+      setNotice(next);
+      setReloadKey((k) => k + 1);
+    };
+    try {
+      await walletApi.cancelTopUp(target.id);
+      settle({ tone: 'success', text: t('wallet.cancelTopUpDone') });
+    } catch (err) {
+      const refusal = cancelTopUpRefusalFrom(err);
+      if (!refusal) {
+        // Anything else stays in the dialog, which stays open: retry or close.
+        logger.error('[Wallet] Cancelling a top-up failed:', err);
+        setCancelError([t('wallet.cancelTopUpFailed'), ...failureLines(err, t)]);
+      } else if (refusal.kind === 'not_pending') {
+        // It ended some other way first; `meta.status` says how.
+        settle({
+          tone: 'info',
+          text: refusal.status
+            ? t('wallet.cancelTopUpNotPending', { status: statusLabel(refusal.status, t) })
+            : t('wallet.cancelTopUpNotPendingUnknown'),
+        });
+      } else if (refusal.kind === 'not_found') {
+        setNotCancellable((ids) => new Set(ids).add(target.id));
+        settle({ tone: 'info', text: t('wallet.cancelTopUpNotYours') });
+      } else {
+        // No such route on this backend: Cancel goes away for every row.
+        setCancelUnavailable(true);
+        settle({ tone: 'info', text: t('wallet.cancelTopUpUnavailable') });
+      }
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   if (forbidden) {
     return (
@@ -598,14 +695,25 @@ export default function WalletPage() {
             />
           </div>
 
-          {/* Export — walks every page, so it exports the ledger, not the view */}
-          <div className="w-full sm:ms-auto sm:w-auto">
+          <div className="flex w-full gap-2 sm:ms-auto sm:w-auto">
+            {/* Refresh — a pending, expired or cancelled top-up can still change
+                (a late payment is credited), and nothing on this page polls. */}
+            <Button
+              variant="outline"
+              leftIcon={<RefreshCw className={cn('h-4 w-4', dataLoading && 'animate-spin')} />}
+              onClick={refresh}
+              disabled={dataLoading}
+              className="flex-1 sm:flex-none"
+            >
+              {t('wallet.refresh')}
+            </Button>
+            {/* Export — walks every page, so it exports the ledger, not the view */}
             <Button
               variant="primary"
               leftIcon={<Download className="h-4 w-4" />}
               onClick={handleExport}
               isLoading={exporting}
-              className="w-full sm:w-auto"
+              className="flex-1 sm:flex-none"
             >
               {t('wallet.exportCsv')}
             </Button>
@@ -649,6 +757,33 @@ export default function WalletPage() {
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {t('wallet.resultTruncated')}
           </p>
+        )}
+
+        {/* What the last Cancel came to. The table below has been read again. */}
+        {notice && (
+          <div
+            role="status"
+            className={cn(
+              'mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs',
+              notice.tone === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+            )}
+          >
+            {notice.tone === 'success'
+              ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              : <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+            <span className="min-w-0 flex-1">{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
+              aria-label={t('common.close')}
+              title={t('common.close')}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
       </Card>
 
@@ -712,6 +847,7 @@ export default function WalletPage() {
                   const isCredit   = tx.direction === 'in';
                   const isDebit    = tx.direction === 'out';
                   const payment    = paymentMethodText(tx, t);
+                  const offerCancel = !cancelUnavailable && !notCancellable.has(tx.id) && canOfferCancel(tx, adminId);
                   return (
                     <tr
                       key={tx.id}
@@ -753,9 +889,23 @@ export default function WalletPage() {
                         {noteText(tx, t) ?? <span className="not-italic text-slate-300 dark:text-slate-600">—</span>}
                       </td>
                       <td className="px-5 py-4">
-                        <div className={cn('inline-flex items-center gap-1.5 text-sm font-medium', STATUS_CLASS[tx.status] ?? STATUS_CLASS.unknown)}>
-                          <StatusIcon className="h-4 w-4" />
-                          {statusLabel(tx, t)}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <div className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium', STATUS_CLASS[tx.status] ?? STATUS_CLASS.unknown)}>
+                            <StatusIcon className="h-4 w-4" />
+                            {statusLabel(tx, t)}
+                          </div>
+                          {/* Only on a pending top-up; asks first (FAQ-2). */}
+                          {offerCancel && (
+                            <button
+                              type="button"
+                              onClick={() => { setCancelError(null); setCancelTarget(tx); }}
+                              className="rounded-md border border-rose-200 px-2 py-0.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                              aria-label={t('wallet.cancelTopUpConfirm')}
+                              title={t('wallet.cancelTopUpConfirm')}
+                            >
+                              {t('common.cancel')}
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="px-5 py-4 text-slate-600 dark:text-slate-300">
@@ -786,6 +936,25 @@ export default function WalletPage() {
 
       {/* ── Payment settings: billing address (Jordan) + saved cards ── */}
       <PaymentSettings />
+
+      {/* Cancel a pending top-up. A refusal other than the three the backend
+          documents stays in the dialog, which stays open. */}
+      <ConfirmDeleteDialog
+        open={cancelTarget !== null}
+        onClose={closeCancel}
+        onConfirm={() => { void handleCancelTopUp(); }}
+        isLoading={cancelling}
+        error={cancelError}
+        title={t('wallet.cancelTopUpTitle')}
+        description={cancelTarget
+          ? t('wallet.cancelTopUpDescription', {
+              amount: bidiIsolate(formatMoney(cancelTarget.amount, locale)),
+              driver: bidiIsolate(cancelTarget.driverName || '—'),
+            })
+          : undefined}
+        confirmLabel={t('wallet.cancelTopUpConfirm')}
+        cancelLabel={t('wallet.cancelTopUpKeep')}
+      />
 
     </DashboardShell>
   );

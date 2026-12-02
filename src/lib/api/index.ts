@@ -746,7 +746,7 @@ function toDirection(tx: ApiTransaction): TransactionDirection {
  * The column is free text as far as this client can tell, so the cast it used to
  * get was a promise nobody made.
  */
-const KNOWN_TX_STATUSES: ReadonlySet<string> = new Set(['pending', 'completed', 'failed', 'cancelled']);
+const KNOWN_TX_STATUSES: ReadonlySet<string> = new Set(['pending', 'completed', 'failed', 'cancelled', 'expired']);
 
 /**
  * A status we know, or `'unknown'` plus the value as sent.
@@ -966,6 +966,22 @@ function readAdminName(value: unknown): string | undefined {
   return name?.trim() || undefined;
 }
 
+/**
+ * Who started the row, for {@link WalletTransaction.adminId}: `admin.id`, else
+ * `meta.initiated_by_fleet_admin_id`. An explicit `admin: null` with no id in
+ * `meta` is the row saying no admin did (**null**); a row with neither field
+ * says nothing (undefined).
+ */
+function readAdminId(row: ApiTransaction, tx: ApiTransaction): string | null | undefined {
+  const admin = row.admin;
+  const fromAdmin = admin != null && typeof admin === 'object' && !Array.isArray(admin)
+    ? txText((admin as Record<string, unknown>).id, 'admin.id')
+    : undefined;
+  const id = (fromAdmin ?? tx.meta?.initiated_by_fleet_admin_id ?? '').toString().trim();
+  if (id) return id;
+  return admin === null ? null : undefined;
+}
+
 function mapTransaction(row: ApiTransaction): WalletTransaction {
   const tx = sanitizeTransaction(row);
   // Driver may be nested under wallet.user, or directly on tx.user / tx.driver
@@ -1001,6 +1017,7 @@ function mapTransaction(row: ApiTransaction): WalletTransaction {
     byFleetAdmin:  isFleetAdminTopUp(tx),
     ...toTransactionStatus(tx.status),
     adminName:     readAdminName(tx.admin),
+    adminId:       readAdminId(row, tx),
   };
 }
 
@@ -2788,6 +2805,36 @@ export function topUpAboveMaximumFrom(err: unknown): { maxTopUp: Money | null } 
   return { maxTopUp: readMaxTopUp(raw, currency, decimals) };
 }
 
+// ── Cancelling a pending top-up ──────────────────────────────────────────────
+
+/**
+ * Why `POST /fleet-admin/wallet/top-up/{transaction}/cancel` did not cancel:
+ *
+ * - `not_pending` (`409 topup_not_pending`): it has already ended. `status` is
+ *   what it is now (`meta.status`), or null when the backend did not say. The
+ *   row on screen is out of date: fetch it again.
+ * - `not_found` (`404 topup_not_found`): it is not this admin's to cancel.
+ * - `unavailable`: the route itself is missing (a 404 with no such code, or a
+ *   405) — a backend that does not have the endpoint yet.
+ *
+ * **Null** for anything else, which the caller shows like any failed request.
+ */
+export type CancelTopUpRefusal =
+  | { kind: 'not_pending'; status: Pick<WalletTransaction, 'status' | 'rawStatus'> | null }
+  | { kind: 'not_found' }
+  | { kind: 'unavailable' };
+
+export function cancelTopUpRefusalFrom(err: unknown): CancelTopUpRefusal | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.status === 409 && err.code === 'topup_not_pending') {
+    const now = err.meta?.status;
+    return { kind: 'not_pending', status: typeof now === 'string' && now ? toTransactionStatus(now) : null };
+  }
+  if (err.status === 404 && err.code === 'topup_not_found') return { kind: 'not_found' };
+  if (err.status === 404 || err.status === 405) return { kind: 'unavailable' };
+  return null;
+}
+
 // ── HyperPay (Jordan) ────────────────────────────────────────────────────────
 
 // ── Top-up amounts on the wire (FA-404) ──────────────────────────────────────
@@ -3531,6 +3578,23 @@ export const walletApi = {
       amount:         d.amount,
       balance:        d.balance,
     };
+  },
+
+  /**
+   * Cancel a pending top-up this admin started.
+   * Endpoint: POST /fleet-admin/wallet/top-up/{transaction}/cancel
+   *
+   * Resolves once the backend has cancelled it. The answer carries the top-up
+   * with `status: "cancelled"`, but nothing here keeps it: a cancelled top-up
+   * whose payment still confirms is credited and becomes `completed`, so the
+   * caller reads the ledger again instead. Every refusal **throws** the
+   * ApiError; read it with {@link cancelTopUpRefusalFrom}.
+   */
+  async cancelTopUp(transactionId: string): Promise<void> {
+    const res = await apiClient.post<{ success?: boolean; message?: string } | undefined>(
+      `/fleet-admin/wallet/top-up/${encodeURIComponent(transactionId)}/cancel`,
+    );
+    if (res?.success === false) throw new DeclinedError(res.message, 'Could not cancel the top-up.');
   },
 
   // There is deliberately no direct credit. Every top-up is paid through a

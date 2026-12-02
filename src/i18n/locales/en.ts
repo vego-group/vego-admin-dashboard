@@ -924,7 +924,22 @@ const en = {
     statusPending: 'Pending',
     statusFailed: 'Failed',
     statusCancelled: 'Cancelled',
+    // A top-up nobody paid before its payment window closed. Nothing to pay.
+    statusExpired: 'Expired',
     statusOther: 'Other ({{value}})',
+    refresh: 'Refresh',
+    // Cancelling a pending top-up. `{{status}}` is one of the status labels above.
+    cancelTopUpTitle: 'Cancel this top-up?',
+    cancelTopUpDescription:
+      '{{amount}} for {{driver}}. The pending payment is closed. If the card is still charged afterwards, the amount is added to the wallet.',
+    cancelTopUpConfirm: 'Cancel top-up',
+    cancelTopUpKeep: 'Keep it',
+    cancelTopUpDone: 'The top-up was cancelled.',
+    cancelTopUpFailed: "The top-up wasn't cancelled.",
+    cancelTopUpNotPending: 'This top-up is no longer pending. Its status is now "{{status}}". The list has been refreshed.',
+    cancelTopUpNotPendingUnknown: 'This top-up is no longer pending. The list has been refreshed.',
+    cancelTopUpNotYours: 'Only the admin who started this top-up can cancel it.',
+    cancelTopUpUnavailable: "Top-ups can't be cancelled from this dashboard yet.",
     helpTitle: 'Need Help with Transactions?',
     helpDescription: 'Our financial operations team is available 24/7 to resolve top-up issues or adjust wallet balances for your drivers.',
     contactFinanceTeam: 'Contact Finance Team',

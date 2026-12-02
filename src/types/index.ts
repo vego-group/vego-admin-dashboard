@@ -497,11 +497,16 @@ export interface DriverSession {
 export type TransactionType   =
   'top_up' | 'fast_charge' | 'battery_swap' | 'refund' | 'bonus' | 'bonus_reversal' | 'other';
 /**
- * The four statuses the backend stores, plus `'unknown'` — ours, not the
+ * The statuses the backend stores, plus `'unknown'` — ours, not the
  * backend's — for anything else it sends. The value it actually sent is kept in
  * {@link WalletTransaction.rawStatus}.
+ *
+ * `expired` is a top-up whose payment window passed with no payment; it never
+ * moved the balance. Neither it nor `cancelled` is final: a payment that
+ * confirms late is still credited once, and the row then reads `completed`.
+ * So a status is only ever what the last response said, never remembered.
  */
-export type TransactionStatus = 'completed' | 'pending' | 'failed' | 'cancelled' | 'unknown';
+export type TransactionStatus = 'completed' | 'pending' | 'failed' | 'cancelled' | 'expired' | 'unknown';
 
 /**
  * Which way the money moved: `'in'` = credit / refund, `'out'` = debit, and
@@ -571,6 +576,11 @@ export interface WalletTransaction {
   /** The backend's status verbatim, when it is not one we know (`status: 'unknown'`). */
   rawStatus?: string;
   adminName?: string;
+  /**
+   * The fleet admin who started the row: their id; **null** when the row says
+   * no admin did (a driver's own top-up); undefined when the row does not say.
+   */
+  adminId?: string | null;
 }
 
 export interface WalletStats {
