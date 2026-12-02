@@ -283,6 +283,11 @@ const en = {
     assignmentHint:
       'Use the Assign {{Vehicle}} action in the drivers list to give this driver a {{vehicle}}. You can change the assignment at any time.',
     fullNameRequired: 'Full name is required',
+    // The backend's rule for a name: no < or >, no invisible characters, 1–100 characters.
+    fullNameNoAngleBrackets: "A name can't contain < or >.",
+    fullNameHiddenCharacters:
+      'This name contains hidden characters, which often come with copied text. Type the name again.',
+    fullNameTooLong: 'A name can be at most {{max}} characters long.',
     phoneRequired: 'Phone number is required',
     phoneInvalid: 'Please enter a valid phone number',
     phoneInvalidForCountry: 'Enter a valid {{country}} mobile number (e.g. {{example}})',

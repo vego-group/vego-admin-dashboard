@@ -25,6 +25,7 @@ import { useFleetContext } from '@/hooks/useFleetContext';
 import { driversApi, fleetApi } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { toE164 } from '@/lib/country';
+import { cleanDriverName } from '@/lib/driver-name';
 import { bidiIsolate, ltrIsolate } from '@/lib/format';
 import { useToastStore } from '@/store/toast';
 import type { CancelledSessions, DialCode, Driver, DriverStatus, Vehicle } from '@/types';
@@ -200,7 +201,8 @@ export default function DriversPage() {
 
   const handleAddSubmit = async (values: DriverFormValues) => {
     const created = await driversApi.create({
-      name: values.fullName.trim(),
+      // Trimmed as the form checked it (see @/lib/driver-name).
+      name: cleanDriverName(values.fullName),
       // Full E.164 plus the dial code, instead of the old hardcoded '966' + phone.
       phone: toE164(values.phone, fleetDialCode),
       dialCode: fleetDialCode,
@@ -248,7 +250,7 @@ export default function DriversPage() {
     // `name` and `phone` are the exceptions: they are not clearable, the form
     // will not submit either one blank, and a blank would be a 422 by name.
     const updated = await driversApi.update(driverId, {
-      name: values.fullName.trim(),
+      name: cleanDriverName(values.fullName),
       phone: toE164(values.phone, fleetDialCode),
       dialCode: fleetDialCode,
       email: values.email.trim(),

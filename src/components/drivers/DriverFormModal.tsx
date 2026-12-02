@@ -13,6 +13,7 @@ import { driversApi } from '@/lib/api';
 import { failureLines, fieldErrorFrom, fieldErrorsFrom } from '@/lib/api-errors';
 import { flagEmoji, matchesPhoneRegex, toNationalNumber } from '@/lib/country';
 import { cn } from '@/lib/cn';
+import { DRIVER_NAME_MAX_LENGTH, driverNameIssue, type DriverNameIssue } from '@/lib/driver-name';
 import type { Country, Driver, DocumentStatus, DriverDocuments } from '@/types';
 
 // ── Document upload failure ───────────────────────────────────────────────────
@@ -284,13 +285,24 @@ export function DriverFormModal({ open, onClose, driver, onSubmit }: DriverFormM
       : t('drivers.phoneInvalidForCountryShort', { country: name });
   };
 
+  /** Why a name is refused, in the UI language (FAQ-4; the rule is in @/lib/driver-name). */
+  const nameIssueMessage = (issue: DriverNameIssue): string => {
+    switch (issue) {
+      case 'required': return t('drivers.fullNameRequired');
+      case 'markup':   return t('drivers.fullNameNoAngleBrackets');
+      case 'hidden':   return t('drivers.fullNameHiddenCharacters');
+      case 'too_long': return t('drivers.fullNameTooLong', { max: DRIVER_NAME_MAX_LENGTH });
+    }
+  };
+
   const validate = (): boolean => {
     const next: typeof errors = {};
     // Name and phone are the two fields the backend will not let a blank value
     // clear — it answers a 422 rather than wiping the column, because a driver
     // with no phone can neither log in nor be looked up. Neither leaves here
-    // empty.
-    if (!values.fullName.trim()) next.fullName = t('drivers.fullNameRequired');
+    // empty. The name also follows the backend's rule for what it may hold.
+    const nameIssue = driverNameIssue(values.fullName);
+    if (nameIssue) next.fullName = nameIssueMessage(nameIssue);
     if (!values.phone.trim()) next.phone = t('drivers.phoneRequired');
     // The rule is the country's, from GET /countries — never a regex written here.
     else if (country && !matchesPhoneRegex(values.phone.trim(), country.phoneRegex)) {
@@ -314,7 +326,8 @@ export function DriverFormModal({ open, onClose, driver, onSubmit }: DriverFormM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    // The Save button is at the bottom; the field to fix may be at the top.
+    if (!validate()) { revealFirstFieldError(); return; }
     setSubmitting(true);
     setSubmitError(null);
     setCountryError(null);

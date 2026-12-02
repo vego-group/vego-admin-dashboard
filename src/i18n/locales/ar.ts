@@ -296,6 +296,11 @@ const ar: Translations = {
     assignmentHint:
       'استخدم إجراء «تعيين {{vehicle}}» في قائمة السائقين لتعيين {{vehicle}} لهذا السائق. ويمكنك تغيير التعيين في أي وقت.',
     fullNameRequired: 'الاسم الكامل مطلوب',
+    // قاعدة الخادم للاسم: بدون < أو >، وبدون رموز غير ظاهرة، ومن 1 إلى 100 حرف.
+    fullNameNoAngleBrackets: 'لا يمكن أن يحتوي الاسم على أيٍّ من الرمزين < و >.',
+    fullNameHiddenCharacters:
+      'يحتوي هذا الاسم على رموز غير ظاهرة، وهي ترافق النص المنسوخ غالباً. اكتب الاسم من جديد.',
+    fullNameTooLong: 'الحد الأقصى لطول الاسم {{max}} حرف.',
     phoneRequired: 'رقم الهاتف مطلوب',
     phoneInvalid: 'الرجاء إدخال رقم هاتف صحيح',
     phoneInvalidForCountry: 'أدخل رقم جوال صحيحًا في {{country}} (مثال: {{example}})',
