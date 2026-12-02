@@ -71,6 +71,8 @@ const en = {
     signOut: 'Sign Out',
     signIn: 'Sign In',
     lastKnownPositions: 'Last known positions',
+    // A record's own id in this system, shown small under its reference.
+    internalId: 'Internal ID',
     realtime: 'Real-time',
   },
   nav: {
@@ -137,6 +139,8 @@ const en = {
     clearFilters: 'Clear filters',
     dateRangeInvalid: 'The "From" date is after the "To" date.',
     loadFailed: "Sessions couldn't be loaded.",
+    // The reference the driver's app shows: SWP-55, CHG-12.
+    reference: 'Reference',
     driver: 'Driver',
     station: 'Station',
     status: 'Status',
@@ -914,6 +918,8 @@ const en = {
     fromDate: 'From',
     toDate: 'To',
     date: 'Date',
+    // The reference the driver's app shows: TXN-00001234, SWP-55, CHG-12.
+    reference: 'Reference',
     driver: 'Driver',
     amount: 'Amount',
     type: 'Type',

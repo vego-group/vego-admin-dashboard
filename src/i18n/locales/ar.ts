@@ -89,6 +89,7 @@ const ar: Translations = {
     signOut: 'تسجيل الخروج',
     signIn: 'تسجيل الدخول',
     lastKnownPositions: 'آخر المواقع المعروفة',
+    internalId: 'المعرّف الداخلي',
     realtime: 'الوقت الفعلي',
   },
   nav: {
@@ -155,6 +156,7 @@ const ar: Translations = {
     clearFilters: 'مسح الفلاتر',
     dateRangeInvalid: 'تاريخ «من» بعد تاريخ «إلى».',
     loadFailed: 'تعذّر تحميل الجلسات.',
+    reference: 'المرجع',
     driver: 'السائق',
     station: 'المحطة',
     status: 'الحالة',
@@ -904,6 +906,7 @@ const ar: Translations = {
     fromDate: 'من',
     toDate: 'إلى',
     date: 'التاريخ',
+    reference: 'المرجع',
     driver: 'السائق',
     amount: 'المبلغ',
     type: 'النوع',

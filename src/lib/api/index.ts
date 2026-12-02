@@ -276,6 +276,8 @@ interface ApiPile {
 
 interface ApiTransaction {
   id: number | string;
+  /** Canonical reference: "SWP-55", "CHG-12", "TXN-00001234". Absent on an older backend. */
+  reference?: string | null;
   created_at?: string;
   /** Backend sends "credit" | "debit" (or legacy "top_up" | "charging" | "swap") */
   type?: string;
@@ -956,6 +958,7 @@ function sanitizeTransaction(tx: ApiTransaction): ApiTransaction {
   const wallet = raw.wallet && typeof raw.wallet === 'object' ? raw.wallet as Record<string, unknown> : undefined;
   return {
     id:             txText(raw.id, 'id') ?? '',
+    reference:      txText(raw.reference, 'reference'),
     created_at:     txText(raw.created_at, 'created_at'),
     type:           txText(raw.type, 'type'),
     direction:      txText(raw.direction, 'direction'),
@@ -1044,6 +1047,7 @@ function mapTransaction(row: ApiTransaction): WalletTransaction {
 
   return {
     id:            String(tx.id),
+    reference:     tx.reference?.trim() || undefined,
     createdAt:     tx.created_at ?? new Date().toISOString(),
     driverId:      String(driver?.id ?? ''),
     driverName:    driver?.name ?? '',
@@ -3899,6 +3903,8 @@ export const alarmsApi = {
 /** A swap or charging session row; every alias the mapper reads, typed (FA-007). */
 interface RawSession {
   id?: RawScalar | null;
+  /** The canonical reference, if the row carries one. See {@link sessionReference}. */
+  reference?: unknown;
   user?: { id?: RawScalar | null; name?: string | null } | null;
   driver?: { id?: RawScalar | null; name?: string | null } | null;
   station?: { name?: string | null } | null;
@@ -3967,12 +3973,31 @@ function hasCouponDiscount(pricing: unknown): boolean {
   return parseAmount(value, fractionDigitsOf(value)) > 0;
 }
 
+/**
+ * A session's canonical reference (FAQ-8): `SWP-<swap id>` for a battery swap,
+ * `CHG-<session id>` for a fast charge — the scheme of the wallet rows'
+ * `reference`, and what the driver's app shows.
+ *
+ * The row's own `reference` wins when it has one. The backend reply that
+ * defined the scheme only promises the field on wallet rows, so otherwise the
+ * reference is put together here from the row's kind and id, which is all the
+ * scheme is made of for a session. ⏳ If session rows gain a `reference` with
+ * any other shape, it shows as sent.
+ */
+function sessionReference(kind: SessionKind, s: RawSession): string | undefined {
+  const sent = typeof s.reference === 'string' ? s.reference.trim() : '';
+  if (sent) return sent;
+  const id = s.id != null ? String(s.id).trim() : '';
+  return id ? `${kind === 'swap' ? 'SWP' : 'CHG'}-${id}` : undefined;
+}
+
 function mapSession(kind: SessionKind, s: RawSession): DriverSession {
   // Real API: driver is `user`; station is `station` (swaps) or `pile` (charging).
   const driver: NonNullable<RawSession['user']> = s.user ?? s.driver ?? {};
   const station: NonNullable<RawSession['station']> = s.station ?? s.pile ?? s.cabinet ?? {};
   return {
     id:          String(s.id ?? ''),
+    reference:   sessionReference(kind, s),
     kind,
     driverId:    driver.id != null ? String(driver.id) : (s.driver_id != null ? String(s.driver_id) : undefined),
     driverName:  driver.name ?? s.driver_name ?? undefined,

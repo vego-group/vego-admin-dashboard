@@ -251,11 +251,16 @@ function exportCsv(
   // The header names the currency only when we actually know it — an unlabelled
   // "Amount" is honest, "Amount (SAR)" on a Jordanian export is not. A per-row
   // Currency column carries the value each transaction was settled in.
+  // The reference the driver's app shows, and our own id beside it (FAQ-8).
+  // Both columns are added at the end, and only once the backend sends
+  // `reference`: until then the file is exactly what it was.
+  const withReference = rows.some((r) => r.reference);
   const headers = [
     'Date', 'Driver',
     currency ? `Amount (${currency})` : 'Amount',
     'Currency',
     'Type', 'Payment Method', 'Note', 'Status', 'Admin',
+    ...(withReference ? ['Reference', 'Transaction ID'] : []),
   ];
   const lines = rows.map((r) => [
     // Market time with its offset ("14 Nov 2026, 11:48 GMT+3"), as on screen.
@@ -268,6 +273,7 @@ function exportCsv(
     csvTextCell(localisedNote(r, t) ?? ''),
     csvTextCell(rawStatusOf(r)),
     csvTextCell(r.adminName ?? ''),
+    ...(withReference ? [csvTextCell(r.reference ?? ''), csvTextCell(r.id)] : []),
   ].join(','));
   // The BOM is what tells Excel the file is UTF-8. Without it Excel on Windows
   // reads the bytes in the system code page and garbles every Arabic name.
@@ -481,6 +487,11 @@ export default function WalletPage() {
 
   // Straight from the paginator: no local slice, no local filter.
   const { rows, total, lastPage: totalPages } = served;
+
+  // The Reference column (FAQ-8) appears once the backend sends `reference`.
+  // Until then the table has the columns it always had.
+  const showReference = rows.some((tx) => tx.reference);
+  const columnCount = showReference ? 9 : 8;
 
   const driverOptions = useMemo(() => [
     { value: 'all', label: t('wallet.allDrivers') },
@@ -786,6 +797,7 @@ export default function WalletPage() {
                 style={{ borderColor: 'rgb(var(--border))' }}
               >
                 <th className="px-5 py-4">{t('wallet.date')}</th>
+                {showReference && <th className="px-5 py-4">{t('wallet.reference')}</th>}
                 <th className="px-5 py-4">{t('wallet.driver')}</th>
                 <th className="px-5 py-4">{t('wallet.amount')}</th>
                 <th className="px-5 py-4">{t('wallet.type')}</th>
@@ -799,7 +811,7 @@ export default function WalletPage() {
               {dataLoading ? (
                 Array.from({ length: PAGE_SIZE }).map((_, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid rgb(var(--border))' }}>
-                    {Array.from({ length: 8 }).map((__, j) => (
+                    {Array.from({ length: columnCount }).map((__, j) => (
                       <td key={j} className="px-5 py-4">
                         <Skeleton className="h-4 w-full" />
                       </td>
@@ -808,7 +820,7 @@ export default function WalletPage() {
                 ))
               ) : loadError != null ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-8">
+                  <td colSpan={columnCount} className="px-5 py-8">
                     <LoadError
                       title={t('wallet.loadFailed')}
                       lines={failureLines(loadError, t)}
@@ -819,7 +831,7 @@ export default function WalletPage() {
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-16 text-center">
+                  <td colSpan={columnCount} className="px-5 py-16 text-center">
                     <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
                       {t('wallet.noTransactions')}
                     </p>
@@ -848,6 +860,20 @@ export default function WalletPage() {
                             unless it is isolated as LTR. */}
                         <span dir="ltr">{formatDateTime(tx.createdAt)}</span>
                       </td>
+                      {/* The reference the driver's app shows first, our own id
+                          under it. A row without one shows its id alone. */}
+                      {showReference && (
+                        <td className="whitespace-nowrap px-5 py-4">
+                          {tx.reference ? (
+                            <>
+                              <span dir="ltr" className="block font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">{tx.reference}</span>
+                              <span dir="ltr" className="block text-[11px] text-slate-400" title={t('common.internalId')}>#{tx.id}</span>
+                            </>
+                          ) : (
+                            <span dir="ltr" className="text-slate-500 dark:text-slate-400" title={t('common.internalId')}>#{tx.id}</span>
+                          )}
+                        </td>
+                      )}
                       <td className="px-5 py-4 font-medium text-slate-900 dark:text-slate-100">
                         {tx.driverName}
                       </td>

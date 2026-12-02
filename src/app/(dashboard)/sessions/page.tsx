@@ -224,6 +224,7 @@ export default function SessionsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-start text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" style={{ borderColor: 'rgb(var(--border))' }}>
+                    <th className="px-5 py-4 text-start">{t('sessions.reference')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.driver')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.station')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.status')}</th>
@@ -237,6 +238,16 @@ export default function SessionsPage() {
                     const st = STATUS_TONE[s.status];
                     return (
                       <tr key={`${s.kind}-${s.id}`} className="border-b transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40" style={{ borderColor: 'rgb(var(--border))' }}>
+                        {/* The reference the driver's app shows first, our own id
+                            under it (FAQ-8). Both are left-to-right tokens. */}
+                        <td className="whitespace-nowrap px-5 py-4">
+                          {s.reference ? (
+                            <>
+                              <span dir="ltr" className="block font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">{s.reference}</span>
+                              {s.id && <span dir="ltr" className="block text-[11px] text-slate-400" title={t('common.internalId')}>#{s.id}</span>}
+                            </>
+                          ) : '—'}
+                        </td>
                         <td className="px-5 py-4">
                           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
                             <User className="h-3.5 w-3.5 text-slate-400" />

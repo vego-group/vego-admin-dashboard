@@ -478,6 +478,13 @@ export type SessionStatus = 'in_progress' | 'completed' | 'cancelled' | 'failed'
 
 export interface DriverSession {
   id: string;
+  /**
+   * The reference the driver's app and support use for this session:
+   * `SWP-<swap id>` or `CHG-<session id>`. The row's own `reference` when it
+   * carries one, otherwise built from the kind and the id. Absent only for a
+   * row with no id.
+   */
+  reference?: string;
   kind: SessionKind;
   driverId?: string;
   driverName?: string;
@@ -547,6 +554,15 @@ export type TransactionPaymentMethod =
 
 export interface WalletTransaction {
   id: string;
+  /**
+   * The canonical reference, as the backend sends it in `reference`: the one
+   * the driver's app shows too. `SWP-<swap id>` for a battery swap,
+   * `CHG-<session id>` for a fast charge, `TXN-<wallet transaction id, 8
+   * digits>` for a top-up and everything else. **Absent on a backend that does
+   * not send it yet**; it is never made up here, since which id it carries
+   * depends on the kind of row.
+   */
+  reference?: string;
   createdAt: string;
   driverName: string;
   driverId: string;
