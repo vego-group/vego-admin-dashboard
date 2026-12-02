@@ -704,6 +704,12 @@ export interface TopUpOptions {
   balance: Money;
   minTopUp: Money;
   minTopUpReason: MinTopUpReason | null;
+  /**
+   * The most one top-up may be (`max_topup`), or **null** for no maximum: the
+   * backend sends `null` when none is set, and an older backend does not send
+   * the field at all. Never a number this app chose.
+   */
+  maxTopUp: Money | null;
   /** Quick-amount chips, in the backend's own order. Never re-sorted or filtered. */
   suggestedAmounts: Money[];
   /** Empty when the backend sends no prices — the UI just omits the hint. */

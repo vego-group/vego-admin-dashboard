@@ -412,6 +412,9 @@ const en = {
     minTopUpAbsoluteFloor: 'The minimum top-up is {{amount}}.',
     minTopUpBelowServicePrice:
       'The minimum top-up is {{amount}} — a top-up has to leave the wallet able to pay for at least one battery swap or one fast charge.',
+    // Maximum top-up — also the backend's (`max_topup`, or `422 amount_above_max`).
+    maxTopUpHint: 'Maximum top-up: {{amount}}',
+    maxTopUpExceeded: 'The maximum top-up is {{amount}}.',
     servicePricesHint: 'Current prices — {{prices}}',
     servicePriceBatterySwap: 'Battery swap',
     servicePriceFastCharge: 'Fast charge',
@@ -437,6 +440,7 @@ const en = {
     // Translated stand-ins for the client's English error text (FA-422).
     initiateFailed: "The payment couldn't be started. Nothing has been charged. Please try again.",
     topUpBelowMinimum: 'This amount is below the minimum top-up.',
+    topUpAboveMaximum: 'This amount is above the maximum top-up.',
     // The fleet profile has no country yet (FA-424): Pay waits for it.
     topUpCountryUnknown: "Couldn't load your fleet's country",
     topUpCountryUnknownHint: 'Card payments depend on it, so Pay stays off until it loads. Nothing has been charged.',

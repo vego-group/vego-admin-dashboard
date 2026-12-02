@@ -423,6 +423,9 @@ const ar: Translations = {
     minTopUpAbsoluteFloor: 'الحد الأدنى للشحن هو {{amount}}.',
     minTopUpBelowServicePrice:
       'الحد الأدنى للشحن هو {{amount}} — يجب أن يكفي رصيد المحفظة بعد الشحن لتبديل بطارية واحد أو شحن سريع واحد على الأقل.',
+    // الحد الأقصى للشحن — يأتي من الخادم أيضاً.
+    maxTopUpHint: 'الحد الأقصى للشحن: {{amount}}',
+    maxTopUpExceeded: 'الحد الأقصى للشحن هو {{amount}}.',
     servicePricesHint: 'الأسعار الحالية — {{prices}}',
     servicePriceBatterySwap: 'تبديل بطارية',
     servicePriceFastCharge: 'شحن سريع',
@@ -447,6 +450,7 @@ const ar: Translations = {
     initiateIncomplete: 'وصل رد خادم الدفع ناقصاً، لذا لم يُفتح نموذج البطاقة. لم يُخصم أي مبلغ. يُرجى المحاولة مرة أخرى.',
     initiateFailed: 'تعذّر بدء الدفع. لم يُخصم أي مبلغ. يُرجى المحاولة مرة أخرى.',
     topUpBelowMinimum: 'هذا المبلغ أقل من الحد الأدنى للشحن.',
+    topUpAboveMaximum: 'هذا المبلغ أعلى من الحد الأقصى للشحن.',
     topUpCountryUnknown: 'تعذّر تحميل بلد الأسطول',
     topUpCountryUnknownHint: 'يعتمد الدفع بالبطاقة على بلد الأسطول، لذا يبقى زر الدفع معطّلاً حتى يُحمَّل. لم يُخصم أي مبلغ.',
     // كانت هذه النصوص مكتوبة بالإنجليزية داخل TopUpModal، ولا يطالها تبديل اللغة.

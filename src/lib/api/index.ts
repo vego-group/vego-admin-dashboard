@@ -2665,6 +2665,8 @@ interface ApiTopUpOptions {
   balance?:          ApiMoneyFields | string | number | null;
   min_topup?:        ApiMoneyFields | string | number | null;
   min_topup_reason?: string | null;
+  /** A fixed-precision string, or `null` for no maximum. Absent on an older backend. */
+  max_topup?:        ApiMoneyFields | string | number | null;
   suggested_amounts?: Array<ApiMoneyFields | string | number> | null;
   service_prices?:   unknown;
 }
@@ -2694,6 +2696,25 @@ function readEnvelopeMoney(
 
 function readMinTopUpReason(raw: unknown): MinTopUpReason | null {
   return raw === 'below_service_price' || raw === 'absolute_floor' ? raw : null;
+}
+
+/**
+ * A top-up maximum (`max_topup`, or `meta.max` on a refusal), or **null** for
+ * "no maximum": `null`, absent (an older backend) or empty. A maximum that is
+ * not above zero is read the same way, with a warning: it would refuse every
+ * amount, which no configuration can mean, and the backend still applies
+ * whatever limit it really has.
+ */
+function readMaxTopUp(
+  value: ApiMoneyFields | string | number | null | undefined,
+  currency: string | null,
+  decimals: number | null,
+): Money | null {
+  if (value === null || value === undefined || value === '') return null;
+  const money = readEnvelopeMoney(value, currency, decimals);
+  if (money.minorUnits > 0) return money;
+  logger.warn('[Wallet] Ignoring a top-up maximum that is not above zero:', value);
+  return null;
 }
 
 /**
@@ -2745,6 +2766,26 @@ export function topUpBelowMinimumFrom(
     reason:   readMinTopUpReason(meta.min_topup_reason),
     message:  err.message,
   };
+}
+
+/**
+ * The `422 amount_above_max` a top-up is refused with — from `initiate` and
+ * from `charge-saved` alike — or **null** for any other failure.
+ *
+ * `meta` is `{ limit: "topup_max", max, currency, decimals }`. Like the
+ * minimum, the limit the backend just quoted belongs on the amount field;
+ * `maxTopUp` is null when it quoted none.
+ */
+export function topUpAboveMaximumFrom(err: unknown): { maxTopUp: Money | null } | null {
+  if (!(err instanceof ApiError) || err.status !== 422) return null;
+  if (err.code !== 'amount_above_max') return null;
+
+  const meta     = err.meta ?? {};
+  const currency = typeof meta.currency === 'string' ? meta.currency : null;
+  const decimals = typeof meta.decimals === 'number' ? meta.decimals : null;
+  const raw      = meta.max as ApiMoneyFields | string | number | null | undefined;
+
+  return { maxTopUp: readMaxTopUp(raw, currency, decimals) };
 }
 
 // ── HyperPay (Jordan) ────────────────────────────────────────────────────────
@@ -3175,6 +3216,7 @@ export const walletApi = {
       balance:        readEnvelopeMoney(d.balance,   currency, decimals),
       minTopUp:       readEnvelopeMoney(d.min_topup, currency, decimals),
       minTopUpReason: readMinTopUpReason(d.min_topup_reason),
+      maxTopUp:       readMaxTopUp(d.max_topup, currency, decimals),
       suggestedAmounts: (Array.isArray(d.suggested_amounts) ? d.suggested_amounts : [])
         .map((a) => readEnvelopeMoney(a, currency, decimals)),
       servicePrices:  mapServicePrices(d.service_prices, currency, decimals),
