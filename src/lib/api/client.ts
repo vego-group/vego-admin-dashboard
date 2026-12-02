@@ -104,6 +104,45 @@ function handleUnauthorized(sentToken: string | null): void {
   onUnauthorized?.();
 }
 
+// ── Disabled accounts (FAQ-7) ────────────────────────────────────────────────
+//
+// The backend refuses a blocked or inactive account on every request, sign-in
+// included, with
+//
+//   HTTP 403 { success: false, message, error_code: "account_blocked", status: "blocked" }
+//
+// and in general `account_<status>` (`account_inactive`, …). That is not the
+// 403 of a page this account may not see: the account itself is switched off,
+// so nothing in the app can work and the session ends. The auth store
+// registers what ending it means, exactly as for a 401 above. Any other 403
+// stays the page's own "no access" state.
+
+/**
+ * True for the answer described above: a 403 whose `error_code` starts with
+ * `account_`. Takes the status and the code so the two sign-in calls, which
+ * run outside this client, can ask the same question.
+ */
+export function isAccountDisabledAnswer(status: number, code: unknown): boolean {
+  return status === 403 && typeof code === 'string' && code.startsWith('account_');
+}
+
+/** True when a thrown error is the backend refusing a disabled account. */
+export function isAccountDisabledError(err: unknown): boolean {
+  return err instanceof ApiError && isAccountDisabledAnswer(err.status, err.code);
+}
+
+let onAccountDisabled: (() => void) | null = null;
+
+export function setAccountDisabledHandler(handler: (() => void) | null): void {
+  onAccountDisabled = handler;
+}
+
+function handleAccountDisabled(sentToken: string | null): void {
+  // As for a 401: an answer to an older token says nothing about this session.
+  if (sentToken !== getToken()) return;
+  onAccountDisabled?.();
+}
+
 /**
  * A 2xx answer of `{ success: false, message }`: the backend declined, in its
  * own words — `serverMessage`, or null when it wrote none. `message` is the
@@ -230,6 +269,8 @@ async function request<T>(path: string, init: RequestInit = {}, options: Request
       }
       // A 403 is not this: the session is valid, the account may not see the data.
       if (res.status === 401) handleUnauthorized(token);
+      // Unless it is the 403 of a disabled account, which ends the session too.
+      if (isAccountDisabledAnswer(res.status, body?.error_code ?? body?.code)) handleAccountDisabled(token);
       throw new ApiError(res.status, message, body);
     }
 

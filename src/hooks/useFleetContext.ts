@@ -21,6 +21,7 @@
 import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
 import { fleetAdminApi } from '@/lib/api';
+import { isAccountDisabledError } from '@/lib/api/client';
 import { isForbiddenError } from '@/lib/api-errors';
 import { formatCurrency, PENDING_AMOUNT } from '@/lib/format';
 import { logger } from '@/lib/logger';
@@ -73,6 +74,13 @@ const useFleetStore = create<FleetStore>((set, get) => ({
     } catch (err) {
       if (requestedIn !== generation) return;
       const message = err instanceof Error ? err.message : 'Could not load the fleet profile';
+      if (isAccountDisabledError(err)) {
+        // A blocked or inactive account (403 `account_*`), not a non-fleet-admin
+        // one: the API client has already ended the session with that reason
+        // (FAQ-7). Nothing to add here, and never the "not a fleet admin" one.
+        set({ fleet: null, isLoading: false, loaded: true, error: message });
+        return;
+      }
       if (isForbiddenError(err)) {
         // Signed in, but not as a fleet admin: the staff OTP login is shared, so
         // a superadmin gets this far, and every /fleet-admin/* call then answers

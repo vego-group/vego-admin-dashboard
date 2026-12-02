@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { ApiError, requestLanguage, setUnauthorizedHandler } from '@/lib/api/client';
+import {
+  ApiError, isAccountDisabledAnswer, isAccountDisabledError, requestLanguage,
+  setAccountDisabledHandler, setUnauthorizedHandler,
+} from '@/lib/api/client';
 import { fieldErrorFrom, type FieldError } from '@/lib/api-errors';
 import { toE164 } from '@/lib/country';
 import { logger } from '@/lib/logger';
@@ -59,10 +62,15 @@ export interface AuthResult {
  * - `revoke_unconfirmed` — the operator signed out, but the server did not
  *   confirm it revoked the token (network error, timeout or a non-2xx answer).
  *   The session ended in this browser only, and the login page says so (FA-004).
+ * - `account_disabled` — a request answered 403 with an `account_*` error
+ *   code: the account is blocked or inactive, and the backend refuses it
+ *   everywhere (FAQ-7).
  */
-export type SignOutReason = 'not_fleet_admin' | 'session_expired' | 'revoke_unconfirmed';
+export type SignOutReason = 'not_fleet_admin' | 'session_expired' | 'revoke_unconfirmed' | 'account_disabled';
 
-const SIGN_OUT_REASONS: readonly SignOutReason[] = ['not_fleet_admin', 'session_expired', 'revoke_unconfirmed'];
+const SIGN_OUT_REASONS: readonly SignOutReason[] = [
+  'not_fleet_admin', 'session_expired', 'revoke_unconfirmed', 'account_disabled',
+];
 
 /**
  * The store's `error` when an auth request never reached the server. It is the
@@ -70,6 +78,13 @@ const SIGN_OUT_REASONS: readonly SignOutReason[] = ['not_fleet_admin', 'session_
  * themselves, in the UI language (`auth.cannotConnect`).
  */
 export const AUTH_NETWORK_ERROR = 'network_error';
+
+/**
+ * The store's `error` when sign-in itself was refused because the account is
+ * blocked or inactive (403 `account_*` from login or verify-OTP). The two
+ * sign-in screens show their own sentence for it, inline (`auth.accountDisabled`).
+ */
+export const AUTH_ACCOUNT_DISABLED = 'account_disabled';
 
 class AuthNetworkError extends Error {
   constructor() {
@@ -220,14 +235,21 @@ const LOGOUT_TIMEOUT_MS = 5_000;
  * fleet-admin token.
  *
  * Best effort: the caller signs out locally regardless — the operator asked to
- * leave, and nothing here may keep them signed in. Returns whether the server
- * confirmed the token is no longer valid: a 2xx, or a 401 (it had already
- * expired). Anything else — a 403, a 5xx, the network, the timeout — is
- * reported to the operator as "signed out on this device only". It runs outside
- * the shared apiClient so that a 401 here does not read as "your session expired".
+ * leave, and nothing here may keep them signed in. Returns what the login page
+ * should say afterwards:
+ *
+ * - **undefined** (nothing) when the server confirmed the token is no longer
+ *   valid: a 2xx, or a 401 (it had already expired);
+ * - `account_disabled` when it refused the account itself (403 `account_*`):
+ *   the operator is signed out either way, and that is the thing to tell them;
+ * - `revoke_unconfirmed` for anything else — another 403, a 5xx, the network,
+ *   the timeout: "signed out on this device only".
+ *
+ * It runs outside the shared apiClient so that a 401 here does not read as
+ * "your session expired".
  */
-async function revokeToken(token: string): Promise<boolean> {
-  if (!BASE_URL) return false;
+async function revokeToken(token: string): Promise<SignOutReason | undefined> {
+  if (!BASE_URL) return 'revoke_unconfirmed';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
   try {
@@ -240,12 +262,16 @@ async function revokeToken(token: string): Promise<boolean> {
       },
       signal: controller.signal,
     });
-    if (res.ok || res.status === 401) return true;
+    if (res.ok || res.status === 401) return undefined;
+    if (res.status === 403) {
+      const body = await res.json().catch(() => null) as { error_code?: unknown } | null;
+      if (isAccountDisabledAnswer(res.status, body?.error_code)) return 'account_disabled';
+    }
     logger.warn(`[auth] Server logout answered ${res.status}; signing out locally anyway.`);
-    return false;
+    return 'revoke_unconfirmed';
   } catch (err) {
     logger.warn('[auth] Server logout failed; signing out locally anyway:', err);
-    return false;
+    return 'revoke_unconfirmed';
   } finally {
     clearTimeout(timer);
   }
@@ -268,6 +294,11 @@ function toAuthResult(err: unknown, fallbackMessage: string): {
   }
   if (err instanceof AuthNetworkError) {
     return { result: { ok: false }, globalError: AUTH_NETWORK_ERROR };
+  }
+  // Sign-in refused because the account is blocked or inactive: the screens
+  // say so in their own words, inline (FAQ-7).
+  if (isAccountDisabledError(err)) {
+    return { result: { ok: false }, globalError: AUTH_ACCOUNT_DISABLED };
   }
   const message = err instanceof Error ? err.message : fallbackMessage;
   return { result: { ok: false }, globalError: message };
@@ -358,8 +389,7 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         const { token } = get();
-        const revoked = token ? await revokeToken(token) : true;
-        get().signOut(revoked ? undefined : 'revoke_unconfirmed');
+        get().signOut(token ? await revokeToken(token) : undefined);
       },
 
       // The country choice survives sign-out on purpose: it is a preference, not
@@ -416,4 +446,15 @@ setUnauthorizedHandler(() => {
   if (!isAuthenticated) return;
   logger.warn('[auth] An API request answered 401 — the session has expired; signing out.');
   signOut('session_expired');
+});
+
+// A 403 with an `account_*` error code from any API call ends the session the
+// same way (FAQ-7): the account is blocked or inactive, every request will be
+// refused, and the login page says so. Other 403s are not this and stay a
+// per-page "no access" state.
+setAccountDisabledHandler(() => {
+  const { isAuthenticated, signOut } = useAuthStore.getState();
+  if (!isAuthenticated) return;
+  logger.warn('[auth] An API request answered 403 account_* — the account is disabled; signing out.');
+  signOut('account_disabled');
 });
