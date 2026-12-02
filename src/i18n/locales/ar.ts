@@ -354,21 +354,28 @@ const ar: Translations = {
     deactivate: 'إلغاء تفعيل السائق',
     block: 'حظر السائق',
     unblock: 'إلغاء حظر السائق',
-    // Block / deactivate confirmation dialogs
-    blockConfirmTitle: 'حظر هذا السائق؟',
-    blockConfirmDescription:
-      'سيؤدي هذا إلى تسجيل خروج السائق من التطبيق فورًا وإلغاء أي عملية تبديل بطارية أو شحن جارية حاليًا.',
-    deactivateConfirmTitle: 'تعيين هذا السائق كغير نشط؟',
-    deactivateConfirmDescription:
-      'سيؤدي تعيين السائق كغير نشط إلى تقييد وصوله فورًا بنفس طريقة الحظر، بما في ذلك إلغاء أي عملية تبديل بطارية أو شحن جارية حاليًا.',
+    // نافذة تأكيد واحدة للإجراءات الأربعة: عنوان يسمّي الإجراء والسائق، ثم سطر
+    // واحد يوضّح ما سيحدث.
+    confirmActivateTitle: 'تفعيل {{name}}؟',
+    confirmActivateDescription: 'سيتمكن السائق من استخدام التطبيق وخدمات أسطولك مجدداً.',
+    confirmDeactivateTitle: 'إلغاء تفعيل {{name}}؟',
+    confirmDeactivateDescription:
+      'سيفقد السائق إمكانية استخدام التطبيق فوراً، وستُلغى أي عملية تبديل بطارية أو شحن جارية.',
+    confirmBlockTitle: 'حظر {{name}}؟',
+    confirmBlockDescription:
+      'سيُسجَّل خروج السائق من التطبيق فوراً ولن يتمكن من الدخول، وستُلغى أي عملية تبديل بطارية أو شحن جارية.',
+    confirmUnblockTitle: 'إلغاء حظر {{name}}؟',
+    confirmUnblockDescription: 'سيُرفع الحظر عن دخول السائق إلى التطبيق.',
     // Status badge tooltips
     inactiveTooltip:
       'السائقون غير النشطين لا يمكنهم الوصول إلى التطبيق — يتم تقييد وصولهم بنفس طريقة السائقين المحظورين.',
     blockedTooltip:
       'يتم تسجيل خروج السائقين المحظورين فورًا ولا يمكنهم الوصول إلى التطبيق.',
-    // Block / deactivate success feedback
-    blockedSuccessTitle: 'تم حظر السائق',
-    deactivatedSuccessTitle: 'تم تعيين السائق كغير نشط',
+    // رسالة نجاح واحدة للإجراءات الأربعة، وسطرها الثاني يذكر الجلسات الملغاة.
+    statusToastActivated: 'تم تفعيل {{name}}.',
+    statusToastDeactivated: 'تم إلغاء تفعيل {{name}}.',
+    statusToastBlocked: 'تم حظر {{name}}.',
+    statusToastUnblocked: 'تم إلغاء حظر {{name}}.',
     swapSessionCancelled: 'تم إلغاء {{count}} عملية تبديل بطارية نشطة.',
     swapSessionsCancelled: 'تم إلغاء {{count}} عمليات تبديل بطارية نشطة.',
     chargingSessionCancelled: 'تم إلغاء {{count}} عملية شحن نشطة.',

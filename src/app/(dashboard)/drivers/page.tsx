@@ -25,7 +25,8 @@ import { useFleetContext } from '@/hooks/useFleetContext';
 import { driversApi, fleetApi } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { toE164 } from '@/lib/country';
-import { ltrIsolate } from '@/lib/format';
+import { bidiIsolate, ltrIsolate } from '@/lib/format';
+import { useToastStore } from '@/store/toast';
 import type { CancelledSessions, DialCode, Driver, DriverStatus, Vehicle } from '@/types';
 import { logger } from '@/lib/logger';
 
@@ -71,6 +72,7 @@ function withoutDocumentLinks(driver: Driver): Driver {
 export default function DriversPage() {
   const { t } = useI18n();
   const { tv } = useVehicleTerm();
+  const showToast = useToastStore((s) => s.show);
 
   // A driver is created in the fleet's country — fleets do not span countries —
   // so the dial code that builds the E.164 number comes from the fleet profile.
@@ -322,38 +324,48 @@ export default function DriversPage() {
   };
 
   // The status handlers below let a refusal throw: DriversTable keeps the
-  // confirmation open, or shows a banner, with the backend's reason (FA-210).
+  // confirmation open with the backend's reason (FA-210).
+
+  /**
+   * The one success message for all four status changes (FAQ-3): a toast
+   * naming the driver and what was done, with the sessions the backend
+   * cancelled as its second line when there were any. Deactivate and block
+   * used to open a dialog; activate and unblock said nothing.
+   */
+  const announceStatusChange = (driver: Driver, titleKey: string, cancelled?: CancelledSessions) => {
+    const description = cancelledSessionsText(cancelled);
+    showToast({
+      type: 'success',
+      title: t(titleKey, { name: bidiIsolate(driver.name) }),
+      description: description || undefined,
+      // Longer when there is a second line to read.
+      duration: description ? 8000 : 5000,
+    });
+  };
 
   /** Toggle active ↔ inactive via /toggle-status */
   const handleToggleStatus = async (driver: Driver) => {
     const result = await driversApi.toggleStatus(driver.id);
     const status = await applyStatus(driver.id, result.status);
-    // Only surface feedback in the destructive direction (→ inactive); reactivation is silent.
-    if (status === 'inactive') {
-      setSuccessDialog({
-        kind: 'statusChanged',
-        title: t('drivers.deactivatedSuccessTitle'),
-        description: cancelledSessionsText(result.cancelled_sessions),
-      });
-    }
+    // Say what the driver is *now*. A toggle flips whatever the server holds,
+    // so if the status changed elsewhere first, it went the other way. With no
+    // status to read at all, a 2xx toggle means the opposite of the row's.
+    const now = status ?? (driver.status === 'active' ? 'inactive' : 'active');
+    if (now === 'active') announceStatusChange(driver, 'drivers.statusToastActivated');
+    else if (now === 'inactive') announceStatusChange(driver, 'drivers.statusToastDeactivated', result.cancelled_sessions);
   };
 
   /** Block ↔ Unblock via /block or /unblock */
   const handleBlockToggle = async (driver: Driver) => {
-    // Unblock — safe direction, no session feedback.
     if (driver.status === 'blocked') {
       const result = await driversApi.unblock(driver.id);
       await applyStatus(driver.id, result.status);
+      announceStatusChange(driver, 'drivers.statusToastUnblocked');
       return;
     }
-    // Block — surface which in-progress sessions were cancelled.
     const result = await driversApi.block(driver.id);
     await applyStatus(driver.id, result.status);
-    setSuccessDialog({
-      kind: 'statusChanged',
-      title: t('drivers.blockedSuccessTitle'),
-      description: cancelledSessionsText(result.cancelled_sessions),
-    });
+    announceStatusChange(driver, 'drivers.statusToastBlocked', result.cancelled_sessions);
   };
 
   /**

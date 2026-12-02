@@ -342,21 +342,28 @@ const en = {
     deactivate: 'Deactivate Driver',
     block: 'Block Driver',
     unblock: 'Unblock Driver',
-    // Block / deactivate confirmation dialogs
-    blockConfirmTitle: 'Block this driver?',
-    blockConfirmDescription:
-      'This will immediately log the driver out of the app and cancel any battery swap or charging session currently in progress.',
-    deactivateConfirmTitle: 'Set this driver to inactive?',
-    deactivateConfirmDescription:
-      'Setting this driver to inactive will immediately restrict their access the same way blocking does, including cancelling any battery swap or charging session currently in progress.',
+    // The one confirmation for all four status changes: a title naming the
+    // action and the driver, then one line on what happens.
+    confirmActivateTitle: 'Activate {{name}}?',
+    confirmActivateDescription: "The driver can use the app and your fleet's services again.",
+    confirmDeactivateTitle: 'Deactivate {{name}}?',
+    confirmDeactivateDescription:
+      'The driver loses access to the app at once, and any battery swap or charging session in progress is cancelled.',
+    confirmBlockTitle: 'Block {{name}}?',
+    confirmBlockDescription:
+      'The driver is signed out of the app at once and cannot sign in, and any battery swap or charging session in progress is cancelled.',
+    confirmUnblockTitle: 'Unblock {{name}}?',
+    confirmUnblockDescription: "The block on the driver's access to the app is removed.",
     // Status badge tooltips
     inactiveTooltip:
       'Inactive drivers cannot access the app — access is restricted the same way as blocked drivers.',
     blockedTooltip:
       'Blocked drivers are logged out immediately and cannot access the app.',
-    // Block / deactivate success feedback
-    blockedSuccessTitle: 'Driver blocked',
-    deactivatedSuccessTitle: 'Driver set to inactive',
+    // The one success toast for all four. A second line lists cancelled sessions.
+    statusToastActivated: '{{name}} was activated.',
+    statusToastDeactivated: '{{name}} was deactivated.',
+    statusToastBlocked: '{{name}} was blocked.',
+    statusToastUnblocked: '{{name}} was unblocked.',
     swapSessionCancelled: '{{count}} active swap session was cancelled.',
     swapSessionsCancelled: '{{count}} active swap sessions were cancelled.',
     chargingSessionCancelled: '{{count}} active charging session was cancelled.',
