@@ -2717,6 +2717,7 @@ interface ApiWalletStats {
   top_up_trend?: number | string | null;
   budget_used_pct?: number | string | null;
   budget_used_percent?: number | string | null;
+  /** Sent, but not read: it disagreed with the drivers list (FAQ-9). */
   active_drivers_count?: number;
 }
 
@@ -3220,7 +3221,6 @@ export const walletApi = {
       // claims the backend never made.
       topUpTrend:         optionalPercent(s.top_up_trend_pct ?? s.top_up_trend),
       budgetUsedPercent:  optionalPercent(s.budget_used_pct ?? s.budget_used_percent),
-      activeDriversCount: s.active_drivers_count ?? 0,
     };
   },
 

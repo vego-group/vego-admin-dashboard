@@ -373,6 +373,8 @@ export default function WalletPage() {
   );
   const [stats, setStats] = useState<WalletStats | null>(null);
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  /** The driver list has loaded at least once; until then its counts are unknown. */
+  const [driversLoaded, setDriversLoaded] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const [truncated, setTruncated] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -445,8 +447,12 @@ export default function WalletPage() {
       if (cancelled) return;
       if (statsRes.status === 'fulfilled') setStats(statsRes.value);
       else logger.error('[Wallet] Failed to load stats:', statsRes.reason);
-      if (driversRes.status === 'fulfilled') setDrivers(driversRes.value);
-      else logger.error('[Wallet] Failed to load drivers for the filter:', driversRes.reason);
+      if (driversRes.status === 'fulfilled') {
+        setDrivers(driversRes.value);
+        setDriversLoaded(true);
+      } else {
+        logger.error('[Wallet] Failed to load drivers for the filter:', driversRes.reason);
+      }
     })();
     return () => { cancelled = true; };
   }, [refreshKey]);
@@ -492,6 +498,13 @@ export default function WalletPage() {
   // Until then the table has the columns it always had.
   const showReference = rows.some((tx) => tx.reference);
   const columnCount = showReference ? 9 : 8;
+
+  // "Across N active drivers" (FAQ-9): counted exactly as the Drivers page
+  // counts its Active Drivers card — drivers whose status is `active`, from the
+  // same list — so the two pages cannot disagree. It was the stats endpoint's
+  // own number, which read 0. Unknown until the list has loaded: the line is
+  // then left out rather than showing a 0.
+  const activeDrivers = driversLoaded ? drivers.filter((d) => d.status === 'active').length : null;
 
   const driverOptions = useMemo(() => [
     { value: 'all', label: t('wallet.allDrivers') },
@@ -611,7 +624,9 @@ export default function WalletPage() {
           value={stats?.avgPerDriver != null ? formatMoney(stats.avgPerDriver, locale) : '—'}
           iconBg="bg-gradient-to-br from-indigo-500 to-violet-600"
           Icon={Users2}
-          subtitle={stats ? t('wallet.acrossDrivers', { count: stats.activeDriversCount }) : undefined}
+          subtitle={activeDrivers == null ? undefined
+            : activeDrivers === 1 ? t('wallet.acrossOneDriver')
+            : t('wallet.acrossDrivers', { count: activeDrivers })}
           loading={dataLoading}
         />
       </div>

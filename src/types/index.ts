@@ -621,7 +621,9 @@ export interface WalletStats {
   topUpTrend: number | null;
   /** % of the fleet's budget used. **null** when there is no budget — the line is hidden. */
   budgetUsedPercent: number | null;
-  activeDriversCount: number;
+  // No driver count here. The stats endpoint's `active_drivers_count` read 0
+  // for a fleet with five active drivers; the wallet page counts them from the
+  // drivers list, as the Drivers page does (FAQ-9).
 }
 
 /**

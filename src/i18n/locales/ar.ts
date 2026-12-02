@@ -898,7 +898,9 @@ const ar: Translations = {
     totalSpent: 'إجمالي المنصرف',
     avgPerDriver: 'متوسط لكل سائق',
     ofBudget: '{{percent}}% من الميزانية',
-    acrossDrivers: 'عبر {{count}} سائق نشط',
+    // صيغة تصحّ مع أي عدد، فتمييز العدد («5 سائقين»، «11 سائقاً») لا يُكتب بنص واحد.
+    acrossDrivers: 'عدد السائقين النشطين: {{count}}',
+    acrossOneDriver: 'سائق نشط واحد',
     allDrivers: 'كل السائقين',
     allTypes: 'كل الأنواع',
     allStatuses: 'كل الحالات',

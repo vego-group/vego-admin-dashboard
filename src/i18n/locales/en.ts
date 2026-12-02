@@ -910,7 +910,9 @@ const en = {
     totalSpent: 'Total Spent',
     avgPerDriver: 'Avg Per Driver',
     ofBudget: '{{percent}}% of budget',
+    // Under "Avg Per Driver": the number of active drivers, as on the Drivers page.
     acrossDrivers: 'Across {{count}} active drivers',
+    acrossOneDriver: 'Across 1 active driver',
     allDrivers: 'All Drivers',
     allTypes: 'All Types',
     allStatuses: 'All Status',
