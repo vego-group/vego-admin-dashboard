@@ -19,6 +19,7 @@ import { driversApi, sessionsApi, type ListPage } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { formatRelativeTime } from '@/lib/format';
 import { useFleetContext } from '@/hooks/useFleetContext';
+import { useMarketTime } from '@/hooks/useMarketTime';
 import type { Driver, DriverSession, SessionKind, SessionStatus } from '@/types';
 import { logger } from '@/lib/logger';
 
@@ -47,6 +48,7 @@ const NO_FILTERS: Filters = { status: '', driverId: '', from: '', to: '' };
 export default function SessionsPage() {
   const { t, locale } = useI18n();
   const { formatMoney } = useFleetContext();
+  const { formatDateTime } = useMarketTime();
   const [kind, setKind] = useState<SessionKind>('swap');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
@@ -250,10 +252,18 @@ export default function SessionsPage() {
                           ) : '—'}
                         </td>
                         <td className="px-5 py-4"><Badge tone={st.tone} dot>{t(st.key)}</Badge></td>
-                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
+                        {/* "3 hours ago" on the row; the exact time, in the market
+                            timezone with its offset, on hover (FAQ-6). */}
+                        <td
+                          className="px-5 py-4 text-slate-500 dark:text-slate-400"
+                          title={s.startedAt ? formatDateTime(s.startedAt) : undefined}
+                        >
                           {s.startedAt ? formatRelativeTime(s.startedAt, locale) : '—'}
                         </td>
-                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
+                        <td
+                          className="px-5 py-4 text-slate-500 dark:text-slate-400"
+                          title={s.endedAt ? formatDateTime(s.endedAt) : undefined}
+                        >
                           {s.endedAt ? formatRelativeTime(s.endedAt, locale) : '—'}
                         </td>
                         <td className="px-5 py-4 font-semibold tabular-nums text-slate-900 dark:text-slate-100">

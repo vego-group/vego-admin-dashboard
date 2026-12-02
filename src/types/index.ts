@@ -73,6 +73,12 @@ export interface Country {
   nationalNumberLength: number;
   /** What this market calls the vehicle. Absent when the payload omitted it. */
   vehicleTerm?: VehicleTerm;
+  /**
+   * The market's IANA timezone (`timezone` on `GET /countries`), e.g.
+   * 'Asia/Amman'. Times of day are shown in it, not in the browser's zone —
+   * see `useMarketTime()`. Absent when the payload omitted it.
+   */
+  timeZone?: string;
 }
 
 /**
@@ -113,6 +119,11 @@ export interface FleetProfile {
    * app must never substitute a word of its own.
    */
   vehicleTerm?: VehicleTerm;
+  /**
+   * The fleet's market timezone, when the profile's `country` block carries
+   * one. Usually absent: the country roster and the seed supply it then.
+   */
+  timeZone?: string;
 }
 
 export type VehicleStatus = 'active' | 'charging' | 'idle' | 'maintenance';

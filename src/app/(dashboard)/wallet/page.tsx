@@ -20,7 +20,8 @@ import { brandLabel } from '@/components/wallet/SavedCardsList';
 import { useI18n } from '@/i18n/I18nProvider';
 import { cn } from '@/lib/cn';
 import { useFleetContext } from '@/hooks/useFleetContext';
-import { bidiIsolate, formatNumber, parseBackendDate } from '@/lib/format';
+import { useMarketTime } from '@/hooks/useMarketTime';
+import { bidiIsolate, formatNumber } from '@/lib/format';
 import {
   apiTransactionType, cancelTopUpRefusalFrom, driversApi, walletApi, walletFilterErrorFrom,
 } from '@/lib/api';
@@ -181,24 +182,9 @@ function isoDate(d: Date): string {
   return d.toISOString().split('T')[0];
 }
 
-/**
- * An unparseable `created_at` made Intl throw mid-render and took the whole
- * table down with it. It renders as `fallback` instead — "—" on screen, the raw
- * value in the CSV.
- */
-function formatDT(iso: string, fallback = '—'): string {
-  // Read as the backend means it: a zoneless date-time is UTC (FA-301).
-  const date = parseBackendDate(iso);
-  if (!date) return fallback;
-  return new Intl.DateTimeFormat('en-GB', {
-    day:    '2-digit',
-    month:  'short',
-    year:   'numeric',
-    hour:   '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date);
-}
+// A row's date and time come from `useMarketTime().formatDateTime`: the fleet's
+// market timezone, with its offset (FAQ-6). An unreadable `created_at` renders
+// as the fallback — "—" on screen, the raw value in the CSV — and never throws.
 
 function defaultFrom(): string {
   const d = new Date();
@@ -260,6 +246,7 @@ function exportCsv(
   currency: CurrencyCode | null,
   decimals: number | null,
   t: (key: string) => string,
+  formatDateTime: (value: string, fallback?: string) => string,
 ) {
   // The header names the currency only when we actually know it — an unlabelled
   // "Amount" is honest, "Amount (SAR)" on a Jordanian export is not. A per-row
@@ -271,7 +258,8 @@ function exportCsv(
     'Type', 'Payment Method', 'Note', 'Status', 'Admin',
   ];
   const lines = rows.map((r) => [
-    csvTextCell(formatDT(r.createdAt, r.createdAt)),
+    // Market time with its offset ("14 Nov 2026, 11:48 GMT+3"), as on screen.
+    csvTextCell(formatDateTime(r.createdAt, r.createdAt)),
     csvTextCell(r.driverName),
     csvCell(csvAmount(r, decimals)),
     csvTextCell(r.money?.currency ?? currency ?? ''),
@@ -370,6 +358,7 @@ function StatCard({
 export default function WalletPage() {
   const { t, locale } = useI18n();
   const { formatMoney, currency, currencyDecimals } = useFleetContext();
+  const { formatDateTime } = useMarketTime();
 
   // Data. Every filter is honoured server-side, so `served` — one page straight
   // from the paginator — is the whole story for the table.
@@ -507,7 +496,7 @@ export default function WalletPage() {
     setExportError(null);
     try {
       const res = await walletApi.getAllTransactions(query);
-      exportCsv(res.rows, currency, currencyDecimals, t);
+      exportCsv(res.rows, currency, currencyDecimals, t, formatDateTime);
       if (res.truncated) setTruncated(true);
     } catch (err) {
       logger.error('[Wallet] CSV export failed:', err);
@@ -857,7 +846,7 @@ export default function WalletPage() {
                       <td className="whitespace-nowrap px-5 py-4 text-slate-600 dark:text-slate-300">
                         {/* An English date inside an RTL row reorders ("Oct 2026, 15:00 02")
                             unless it is isolated as LTR. */}
-                        <span dir="ltr">{formatDT(tx.createdAt)}</span>
+                        <span dir="ltr">{formatDateTime(tx.createdAt)}</span>
                       </td>
                       <td className="px-5 py-4 font-medium text-slate-900 dark:text-slate-100">
                         {tx.driverName}

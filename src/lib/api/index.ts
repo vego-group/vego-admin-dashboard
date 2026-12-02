@@ -20,6 +20,7 @@ import {
   toDialCode,
   toIsoCountryCode,
   toNationalNumber,
+  toTimeZone,
   toVehicleTerm,
 } from '@/lib/country';
 import { logger } from '@/lib/logger';
@@ -1111,6 +1112,8 @@ interface ApiCountry {
   is_active?: boolean | null;
   /** What this market calls the vehicle — `{ ar, en }`. Seeded per country. */
   vehicle_term?: { ar?: string | null; en?: string | null } | null;
+  /** IANA timezone of the market, e.g. "Asia/Amman". */
+  timezone?: string | null;
 }
 
 /** Does this look like a format mask ("5X XXX XXXX") rather than a number? */
@@ -1183,6 +1186,8 @@ function mapCountry(c: ApiCountry): Country | null {
     // neither the payload nor the seed has one, so callers fall through to the
     // neutral term instead of inheriting another country's word.
     vehicleTerm: toVehicleTerm(c.vehicle_term) ?? seed?.vehicleTerm,
+    // The market's own clock, for every time of day on screen (FAQ-6).
+    timeZone: toTimeZone(c.timezone) ?? seed?.timeZone,
   };
 }
 
@@ -1266,6 +1271,8 @@ interface ApiFleetMe {
     name_en?: string | null;
     dial_code?: string | null;
     vehicle_term?: { ar?: string | null; en?: string | null } | null;
+    /** As on `GET /countries`, when the profile repeats it. */
+    timezone?: string | null;
   } | null;
   currency?: string | null;
   currency_decimals?: number | null;
@@ -1334,6 +1341,9 @@ export const fleetAdminApi = {
       // back to the country seed and then to a neutral noun. See
       // `resolveVehicleTerm()` in @/hooks/useVehicleTerm.
       vehicleTerm:      toVehicleTerm(country.vehicle_term),
+      // Optional too: the roster and the seed supply the market's timezone
+      // when the profile does not. See `useMarketTime()`.
+      timeZone:         toTimeZone(country.timezone),
     };
   },
 };
