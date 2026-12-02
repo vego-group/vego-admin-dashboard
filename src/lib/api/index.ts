@@ -1662,7 +1662,11 @@ export const fleetApi = {
       const pick = (...keys: string[]) => readNumber(...sources.flatMap((s) => keys.map((k) => s[k])));
       const battery: MotorcycleBattery = {
         level:       pick('battery_percentage', 'soc_pct', 'soc', 'battery_level'),
-        sohPct:      pick('soh_pct', 'soh'),
+        // `soh` is the one source (batteries.soh), at one decimal, and `null`
+        // means "no reading" (FAQ-11): once a payload carries the key, nothing
+        // else is read in its place. `soh_pct`, the older name, only counts on
+        // a payload with no `soh` at all.
+        sohPct:      sources.some((s) => 'soh' in s) ? pick('soh') : pick('soh_pct'),
         rangeKm:     pick('estimated_range_km', 'range_km'),
         voltage:     pick('voltage'),
         temperature: pick('temperature'),

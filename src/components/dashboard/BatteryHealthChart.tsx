@@ -12,6 +12,7 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useI18n } from '@/i18n/I18nProvider';
+import { formatSoh } from '@/lib/format';
 import type { BatteryHealthPoint } from '@/types';
 
 interface BatteryHealthChartProps {
@@ -22,7 +23,7 @@ interface BatteryHealthChartProps {
 }
 
 export function BatteryHealthChart({ data, loading, failure }: BatteryHealthChartProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // Nothing to plot: no months, or no month with a reading.
   const empty = !data.some((p) => typeof p.health === 'number');
 
@@ -55,7 +56,9 @@ export function BatteryHealthChart({ data, loading, failure }: BatteryHealthChar
               tick={{ fontSize: 11, fill: '#94a3b8' }}
               domain={[85, 100]}
             />
+            {/* The month's SOH as the rest of the app shows it: one decimal (FAQ-11). */}
             <Tooltip
+              formatter={(value) => [formatSoh(typeof value === 'number' ? value : null, locale), t('vehicleControl.stateOfHealth')]}
               contentStyle={{
                 borderRadius: 12,
                 border: '1px solid #e2e8f0',

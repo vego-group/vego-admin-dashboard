@@ -20,7 +20,7 @@ import {
 import { useI18n } from '@/i18n/I18nProvider';
 import { useVehicleTerm } from '@/hooks/useVehicleTerm';
 import { cn } from '@/lib/cn';
-import { formatBatteryLevel, formatNumber, formatRelativeTime } from '@/lib/format';
+import { formatBatteryLevel, formatNumber, formatRelativeTime, formatSoh } from '@/lib/format';
 import { vehicleDisplayName } from '@/lib/vehicle-label';
 import type { Vehicle } from '@/types';
 import type { MotorcycleBattery, MotorcycleStatistics } from '@/lib/api';
@@ -123,12 +123,14 @@ export function VehicleDetails({
           />
         </div>
 
-        {/* Extra battery details from /battery endpoint */}
-        {battery && (battery.sohPct != null || battery.voltage != null || battery.temperature != null) && (
+        {/* Extra battery details from /battery endpoint. Health is always
+            shown once the endpoint has answered: one decimal, or "—" when the
+            battery has no reading — never left out, never a made-up 100 %
+            (FAQ-11). */}
+        {battery && (
           <div className="mt-3 flex flex-wrap gap-3">
-            {battery.sohPct != null && (
-              <StatChip icon={<BatteryCharging className="h-3.5 w-3.5" />} label={t('vehicleControl.stateOfHealth')} value={`${formatNumber(battery.sohPct, locale)}%`} ltr />
-            )}
+            <StatChip icon={<BatteryCharging className="h-3.5 w-3.5" />} label={t('vehicleControl.stateOfHealth')} value={formatSoh(battery.sohPct, locale)} ltr />
+
             {battery.voltage != null && (
               <StatChip icon={<Activity className="h-3.5 w-3.5" />} label={t('vehicleControl.voltage')} value={`${formatNumber(battery.voltage, locale)} ${t('common.volts')}`} />
             )}

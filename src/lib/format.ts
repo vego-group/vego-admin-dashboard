@@ -172,6 +172,21 @@ export function formatBatteryLevel(value: number | null | undefined): string {
 }
 
 /**
+ * A battery's state of health as "97.5%", always one decimal, or **"—"** when
+ * there is no reading (FAQ-11). The backend sends `soh` from one source, at one
+ * decimal, and `null` when it has none; a missing reading used to be read as
+ * a healthy 100 %, which is a claim, not an absence. Latin digits in both
+ * languages; keep it left-to-right inside Arabic text.
+ */
+export function formatSoh(value: number | null | undefined, locale: Locale = 'en'): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return `${new Intl.NumberFormat(localeMap[locale], {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(Math.min(100, Math.max(0, value)))}%`;
+}
+
+/**
  * `part` as a whole-number share of `whole` (0–100), or **undefined** when the
  * share cannot be known: a capacity of 0, an absent capacity (which the mappers
  * read as 0) or a non-numeric count. `ready / 0` used to print "NaN%" or
