@@ -860,6 +860,8 @@ const en = {
     error: 'Error',
     errorSubtitle: 'Needs attention',
     totalPorts: 'Total Ports',
+    // Under Total Ports: how many cabinets those ports are in.
+    cabinetsCount: '{{count}} cabinets',
     cabinetLocations: 'Cabinet Locations',
     realtimeMap: 'Charging port availability across the city, as last reported',
     all: 'All',

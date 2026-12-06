@@ -151,7 +151,7 @@ export default function FastChargingPage() {
         <MetricCard label={t('fastCharging.availablePorts')} value={loaded ? totals.available : '—'} icon={<Zap className="h-5 w-5" />}           iconColor="green"  />
         <MetricCard label={t('fastCharging.charging')}       value={loaded ? totals.charging : '—'}  icon={<Zap className="h-5 w-5" />}           iconColor="sky"    />
         <MetricCard label={t('fastCharging.error')}          value={loaded ? totals.error : '—'}     icon={<AlertTriangle className="h-5 w-5" />} iconColor="orange" />
-        <MetricCard label={t('fastCharging.totalPorts')}     value={loaded ? totals.total : '—'}     icon={<Server className="h-5 w-5" />}        iconColor="indigo" unit={loaded ? `${cabinets.length} cabinets` : undefined} />
+        <MetricCard label={t('fastCharging.totalPorts')}     value={loaded ? totals.total : '—'}     icon={<Server className="h-5 w-5" />}        iconColor="indigo" unit={loaded ? t('fastCharging.cabinetsCount', { count: cabinets.length }) : undefined} />
       </div>
 
       {/* Toolbar */}

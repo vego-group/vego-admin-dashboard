@@ -848,6 +848,8 @@ const ar: Translations = {
     error: 'خطأ',
     errorSubtitle: 'تحتاج انتباهاً',
     totalPorts: 'إجمالي المنافذ',
+    // صيغة تصحّ مع أي عدد.
+    cabinetsCount: 'عدد الخزائن: {{count}}',
     cabinetLocations: 'مواقع الخزائن',
     realtimeMap: 'توفر منافذ الشحن عبر المدينة كما أُبلغ عنه آخر مرة',
     all: 'الكل',
