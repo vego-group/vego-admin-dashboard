@@ -17,6 +17,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { NoAccessState } from '@/components/ui/NoAccessState';
 import { LoadError } from '@/components/ui/LoadError';
 import { useI18n } from '@/i18n/I18nProvider';
+import { useFleetSites } from '@/hooks/useFleetSites';
 import { swappingApi, type SwapActivity } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { formatRelativeTime } from '@/lib/format';
@@ -32,7 +33,11 @@ const PAGE_SIZE = 9;
 
 export default function BatterySwappingPage() {
   const { t, locale } = useI18n();
-  const [stations, setStations] = useState<SwappingStation[]>([]);
+  // Every cabinet the endpoint answered with. The page works on `stations`
+  // below: the ones in the fleet's own country (FAQ-5).
+  const [allStations, setAllStations] = useState<SwappingStation[]>([]);
+  const { inFleetCountry, countryPending } = useFleetSites();
+  const stations = useMemo(() => inFleetCountry(allStations), [inFleetCountry, allStations]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewMode>('map');
   const [tab, setTab] = useState<FilterTab>('all');
@@ -47,7 +52,11 @@ export default function BatterySwappingPage() {
   const [stationsError, setStationsError] = useState<unknown>(undefined);
   const [activityError, setActivityError] = useState<unknown>(undefined);
   /** The cabinets have loaded at least once; until then the counts are unknown. */
-  const [stationsLoaded, setStationsLoaded] = useState(false);
+  const [cabinetsLoaded, setCabinetsLoaded] = useState(false);
+  // "Loaded" also needs the fleet's country: until it is known the list cannot
+  // be narrowed to it, and counts over every country's cabinets are not this
+  // fleet's counts.
+  const stationsLoaded = cabinetsLoaded && !countryPending;
 
   const loadData = useCallback(async () => {
     setIsSyncing(true);
@@ -56,8 +65,8 @@ export default function BatterySwappingPage() {
       swappingApi.recentActivity(10),
     ]);
     if (stationsData.status === 'fulfilled') {
-      setStations(stationsData.value);
-      setStationsLoaded(true);
+      setAllStations(stationsData.value);
+      setCabinetsLoaded(true);
       setStationsError(undefined);
     } else {
       logger.error('[BatterySwapping] Failed to load cabinets:', stationsData.reason);
@@ -77,6 +86,15 @@ export default function BatterySwappingPage() {
   }, []);
 
   useEffect(() => { void loadData(); }, [loadData]);
+
+  // The feed mixes this fleet's swaps with cabinet alerts. An alert about a
+  // cabinet that is not in the fleet's country goes the way of the cabinet
+  // itself (FAQ-5); a swap is the fleet's own driver, wherever it happened.
+  const activity = useMemo(() => {
+    const shown = new Set(stations.map((s) => s.name));
+    const hidden = new Set(allStations.filter((s) => !shown.has(s.name)).map((s) => s.name));
+    return recentActivity.filter((item) => item.type !== 'alert' || !hidden.has(item.cabinetName));
+  }, [recentActivity, stations, allStations]);
 
   const totals = useMemo(() => ({
     ready:    stations.reduce((s, x) => s + x.readyBatteries,    0),
@@ -212,7 +230,7 @@ export default function BatterySwappingPage() {
 
       {/* Content */}
       <div className="mt-5">
-        {loading ? (
+        {loading || (cabinetsLoaded && countryPending) ? (
           <Card className="p-5">
             <Skeleton className="h-[420px] w-full rounded-xl" />
           </Card>
@@ -234,13 +252,13 @@ export default function BatterySwappingPage() {
                     onRetry={() => { void loadData(); }}
                     retrying={isSyncing}
                   />
-                ) : recentActivity.length === 0 ? (
+                ) : activity.length === 0 ? (
                   <p className="text-center text-xs text-slate-400 py-4">
                     {t('batterySwapping.noRecentActivity')}
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {recentActivity.map((item) => (
+                    {activity.map((item) => (
                       <div key={item.id} className="flex items-center gap-3">
                         {/* Icon */}
                         <div

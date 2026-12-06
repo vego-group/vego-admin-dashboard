@@ -62,6 +62,7 @@ export const SEEDED_COUNTRIES: Record<string, Country> = {
     phoneExampleNational: '512345678',
     nationalNumberLength: 9,
     vehicleTerm: { ar: 'دباب', en: 'motorcycle' },
+    timeZone: 'Asia/Riyadh',
   },
   JO: {
     isoCountryCode: 'JO' as IsoCountryCode,
@@ -75,6 +76,7 @@ export const SEEDED_COUNTRIES: Record<string, Country> = {
     phoneExampleNational: '791234567',
     nationalNumberLength: 9,
     vehicleTerm: { ar: 'دراجة نارية', en: 'motorcycle' },
+    timeZone: 'Asia/Amman',
   },
 };
 
@@ -130,6 +132,23 @@ export function toVehicleTerm(raw: unknown): VehicleTerm | undefined {
 export function seededVehicleTermFor(iso: IsoCountryCode | null | undefined): VehicleTerm {
   if (!iso) return NEUTRAL_VEHICLE_TERM;
   return SEEDED_COUNTRIES[iso]?.vehicleTerm ?? NEUTRAL_VEHICLE_TERM;
+}
+
+// ── Market timezone ──────────────────────────────────────────────────────────
+
+/** A timezone name off a payload, trimmed, or undefined. Not validated here. */
+export function toTimeZone(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
+
+/**
+ * The seeded timezone of a country — the backstop for a roster that omitted
+ * `timezone`. Both live markets are UTC+3 all year. An unknown country has
+ * none: the caller falls back to the browser's zone, labelled with its offset.
+ */
+export function seededTimeZoneFor(iso: IsoCountryCode | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  return SEEDED_COUNTRIES[iso]?.timeZone;
 }
 
 /** Find a country by ISO code in a roster. */

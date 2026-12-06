@@ -172,6 +172,21 @@ export function formatBatteryLevel(value: number | null | undefined): string {
 }
 
 /**
+ * A battery's state of health as "97.5%", always one decimal, or **"—"** when
+ * there is no reading (FAQ-11). The backend sends `soh` from one source, at one
+ * decimal, and `null` when it has none; a missing reading used to be read as
+ * a healthy 100 %, which is a claim, not an absence. Latin digits in both
+ * languages; keep it left-to-right inside Arabic text.
+ */
+export function formatSoh(value: number | null | undefined, locale: Locale = 'en'): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return `${new Intl.NumberFormat(localeMap[locale], {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(Math.min(100, Math.max(0, value)))}%`;
+}
+
+/**
  * `part` as a whole-number share of `whole` (0–100), or **undefined** when the
  * share cannot be known: a capacity of 0, an absent capacity (which the mappers
  * read as 0) or a non-numeric count. `ready / 0` used to print "NaN%" or
@@ -210,6 +225,98 @@ export function parseBackendDate(value: string | null | undefined): Date | null 
 }
 
 const warnedUnreadableDates = new Set<string>();
+
+// ── Dates and times on screen (FAQ-6) ────────────────────────────────────────
+//
+// A time of day is shown in the fleet's **market timezone** — `Asia/Amman` for a
+// Jordanian fleet, `Asia/Riyadh` for a Saudi one — never the browser's, and
+// always with its offset: "14 Nov 2026, 11:48 GMT+3". An operator, a driver and
+// the support desk then read the same clock time for the same event, wherever
+// each of them is sitting, and nobody has to guess which zone it is in.
+//
+// `formatDateTime` is the one place that does this. The zone comes from
+// `useMarketTime()`; with none (the fleet's country is not known yet) the
+// browser's zone is used, and its offset is still shown.
+
+/** True when `zone` is an IANA timezone this browser can format in. */
+export function isTimeZone(zone: string | null | undefined): zone is string {
+  if (typeof zone !== 'string' || !zone.trim()) return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Wall-clock fields of an instant in a zone ('' = the browser's). Cached per zone. */
+function clockFormat(timeZone: string | undefined): Intl.DateTimeFormat {
+  const key = timeZone ?? '';
+  let format = clockFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hourCycle: 'h23',
+      ...(timeZone ? { timeZone } : {}),
+    });
+    clockFormats.set(key, format);
+  }
+  return format;
+}
+
+/**
+ * "GMT+3", "GMT-5", "GMT+5:30" or "GMT": how far `timeZone` is from UTC at
+ * `date`. Worked out from the zone's own wall clock rather than asked of Intl
+ * (`timeZoneName: 'shortOffset'`), which older browsers refuse.
+ */
+export function gmtOffsetLabel(date: Date, timeZone?: string): string {
+  const parts: Record<string, string> = {};
+  for (const part of clockFormat(timeZone).formatToParts(date)) parts[part.type] = part.value;
+  const monthIndex = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    .indexOf(parts.month?.slice(0, 3) ?? '');
+  const wallClockAsUtc = Date.UTC(
+    Number(parts.year), monthIndex, Number(parts.day),
+    Number(parts.hour), Number(parts.minute), Number(parts.second),
+  );
+  const minutes = Math.round((wallClockAsUtc - date.getTime()) / 60_000);
+  if (!Number.isFinite(minutes) || minutes === 0) return 'GMT';
+  const abs = Math.abs(minutes);
+  const rest = abs % 60;
+  return `GMT${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
+}
+
+/**
+ * A backend timestamp as "14 Nov 2026, 11:48 GMT+3" in `timeZone`, or
+ * `fallback` ("—") when it is missing or unreadable.
+ *
+ * The timestamp is read by {@link parseBackendDate}: with a `Z` or an offset it
+ * is taken as written, and a date-time with no zone is UTC. An unusable
+ * `timeZone` falls back to the browser's, still labelled with its offset.
+ *
+ * The digits and month names stay Latin and English in both UI languages, as
+ * every date on screen already was; wrap the result in `dir="ltr"` inside
+ * Arabic text.
+ */
+export function formatDateTime(
+  value: string | null | undefined,
+  { timeZone, fallback = '—' }: { timeZone?: string | null; fallback?: string } = {},
+): string {
+  const date = parseBackendDate(value);
+  if (!date) {
+    if (value && !warnedUnreadableDates.has(value)) {
+      warnedUnreadableDates.add(value);
+      logger.warn(`[format] Unreadable date from the backend: "${value}". Showing "${fallback}".`);
+    }
+    return fallback;
+  }
+  const zone = isTimeZone(timeZone) ? timeZone : undefined;
+  const parts: Record<string, string> = {};
+  for (const part of clockFormat(zone).formatToParts(date)) parts[part.type] = part.value;
+  return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${gmtOffsetLabel(date, zone)}`;
+}
 
 /**
  * "5 min ago" / "منذ 5 دقائق", or **"—"** for a missing or unreadable date.

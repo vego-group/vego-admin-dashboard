@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { AUTH_NETWORK_ERROR, useAuthStore } from '@/store/auth';
+import { AUTH_ACCOUNT_DISABLED, AUTH_NETWORK_ERROR, useAuthStore } from '@/store/auth';
 import { useI18n } from '@/i18n/I18nProvider';
 import { BrandPanel } from '@/components/auth/BrandPanel';
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher';
@@ -143,9 +143,12 @@ export default function OtpPage() {
               ))}
             </div>
 
+            {/* A disabled account is refused at verify-OTP too (FAQ-7). */}
             {error && (
-              <p className="mt-3 text-center text-sm text-rose-500">
-                {error === AUTH_NETWORK_ERROR ? t('auth.cannotConnect') : error}
+              <p role="alert" className="mt-3 text-center text-sm text-rose-500">
+                {error === AUTH_NETWORK_ERROR ? t('auth.cannotConnect')
+                  : error === AUTH_ACCOUNT_DISABLED ? t('auth.accountDisabled')
+                  : error}
               </p>
             )}
 

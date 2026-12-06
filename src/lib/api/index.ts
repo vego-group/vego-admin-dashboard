@@ -20,6 +20,7 @@ import {
   toDialCode,
   toIsoCountryCode,
   toNationalNumber,
+  toTimeZone,
   toVehicleTerm,
 } from '@/lib/country';
 import { logger } from '@/lib/logger';
@@ -61,6 +62,7 @@ import type {
   FleetProfile,
   GpsSignal,
   IoTDevice,
+  IsoCountryCode,
   SessionKind,
   SessionStatus,
   FastChargingCabinet,
@@ -204,6 +206,10 @@ interface ApiCabinet {
   district?: string;
   city?: string;
   province?: string;
+  // Country — not sent today; read when a row states one. See readSiteCountry.
+  iso_country_code?: unknown;
+  country_code?: unknown;
+  country?: unknown;
   // Coordinates — real API returns lat/lng as strings
   lat?: string | number;
   lng?: string | number;
@@ -242,6 +248,10 @@ interface ApiPile {
   district?: string;
   city?: string;
   province?: string;
+  // Country — not sent today; read when a row states one. See readSiteCountry.
+  iso_country_code?: unknown;
+  country_code?: unknown;
+  country?: unknown;
   // Coordinates — backend returns lat/lng strings; older shape used latitude/longitude numbers
   lat?: string | number;
   lng?: string | number;
@@ -266,6 +276,8 @@ interface ApiPile {
 
 interface ApiTransaction {
   id: number | string;
+  /** Canonical reference: "SWP-55", "CHG-12", "TXN-00001234". Absent on an older backend. */
+  reference?: string | null;
   created_at?: string;
   /** Backend sends "credit" | "debit" (or legacy "top_up" | "charging" | "swap") */
   type?: string;
@@ -626,6 +638,33 @@ function readSiteCoordinates(
   return readPosition([s.lat, s.lng], [s.latitude, s.longitude]);
 }
 
+/**
+ * The country a cabinet or pile row states for itself, or **undefined**.
+ *
+ * Neither list sends one today, and the backend's scoping of both to the
+ * fleet's country may not add one: the client places a station by its position
+ * (@/lib/country-bounds). If a row does name its country, that is better
+ * evidence than a position, so it is read: an ISO alpha-2 code under
+ * `iso_country_code`, `country_code` or `country`, or a `country` block with a
+ * `code`, as on `/fleet-admin/me`. A country *name*, or anything else, is
+ * ignored rather than guessed at.
+ */
+function readSiteCountry(
+  s: { iso_country_code?: unknown; country_code?: unknown; country?: unknown },
+): IsoCountryCode | undefined {
+  const block = asRecord(s.country);
+  const candidates = [
+    s.iso_country_code,
+    s.country_code,
+    block ? block.iso_country_code ?? block.code ?? block.iso_code : s.country,
+  ];
+  for (const raw of candidates) {
+    const iso = typeof raw === 'string' ? toIsoCountryCode(raw) : undefined;
+    if (iso) return iso;
+  }
+  return undefined;
+}
+
 function mapCabinet(c: ApiCabinet): SwappingStation {
   return {
     id:                 String(c.id),
@@ -636,6 +675,7 @@ function mapCabinet(c: ApiCabinet): SwappingStation {
     // stamping a coordinate: the wrong *name* reads as fact in a list, an export
     // and a search, and nothing about it looks like a placeholder.
     city:               c.city ?? '',
+    isoCountryCode:     readSiteCountry(c),
     coordinates:        readSiteCoordinates(c),
     readyBatteries:     c.ready_batteries     ?? c.ready_batteries_count     ?? 0,
     chargingBatteries:  c.charging_batteries  ?? c.charging_batteries_count  ?? 0,
@@ -661,6 +701,7 @@ function toBatteryStation(s: SwappingStation): BatteryStation {
     name:               s.name,
     district:           s.district,
     city:               s.city,
+    isoCountryCode:     s.isoCountryCode,
     coordinates:        s.coordinates,
     available:          s.readyBatteries,
     charging:           s.chargingBatteries,
@@ -694,6 +735,7 @@ function mapPile(p: ApiPile): FastChargingCabinet {
     name:                 p.name ?? `Pile ${p.id}`,
     district:             p.district ?? p.address ?? p.location ?? '',
     city:                 p.city ?? '',
+    isoCountryCode:       readSiteCountry(p),
     coordinates:          readSiteCoordinates(p),
     availablePorts:       available,
     chargingPorts:        charging,
@@ -746,7 +788,7 @@ function toDirection(tx: ApiTransaction): TransactionDirection {
  * The column is free text as far as this client can tell, so the cast it used to
  * get was a promise nobody made.
  */
-const KNOWN_TX_STATUSES: ReadonlySet<string> = new Set(['pending', 'completed', 'failed', 'cancelled']);
+const KNOWN_TX_STATUSES: ReadonlySet<string> = new Set(['pending', 'completed', 'failed', 'cancelled', 'expired']);
 
 /**
  * A status we know, or `'unknown'` plus the value as sent.
@@ -916,6 +958,7 @@ function sanitizeTransaction(tx: ApiTransaction): ApiTransaction {
   const wallet = raw.wallet && typeof raw.wallet === 'object' ? raw.wallet as Record<string, unknown> : undefined;
   return {
     id:             txText(raw.id, 'id') ?? '',
+    reference:      txText(raw.reference, 'reference'),
     created_at:     txText(raw.created_at, 'created_at'),
     type:           txText(raw.type, 'type'),
     direction:      txText(raw.direction, 'direction'),
@@ -966,6 +1009,22 @@ function readAdminName(value: unknown): string | undefined {
   return name?.trim() || undefined;
 }
 
+/**
+ * Who started the row, for {@link WalletTransaction.adminId}: `admin.id`, else
+ * `meta.initiated_by_fleet_admin_id`. An explicit `admin: null` with no id in
+ * `meta` is the row saying no admin did (**null**); a row with neither field
+ * says nothing (undefined).
+ */
+function readAdminId(row: ApiTransaction, tx: ApiTransaction): string | null | undefined {
+  const admin = row.admin;
+  const fromAdmin = admin != null && typeof admin === 'object' && !Array.isArray(admin)
+    ? txText((admin as Record<string, unknown>).id, 'admin.id')
+    : undefined;
+  const id = (fromAdmin ?? tx.meta?.initiated_by_fleet_admin_id ?? '').toString().trim();
+  if (id) return id;
+  return admin === null ? null : undefined;
+}
+
 function mapTransaction(row: ApiTransaction): WalletTransaction {
   const tx = sanitizeTransaction(row);
   // Driver may be nested under wallet.user, or directly on tx.user / tx.driver
@@ -988,6 +1047,7 @@ function mapTransaction(row: ApiTransaction): WalletTransaction {
 
   return {
     id:            String(tx.id),
+    reference:     tx.reference?.trim() || undefined,
     createdAt:     tx.created_at ?? new Date().toISOString(),
     driverId:      String(driver?.id ?? ''),
     driverName:    driver?.name ?? '',
@@ -1001,6 +1061,7 @@ function mapTransaction(row: ApiTransaction): WalletTransaction {
     byFleetAdmin:  isFleetAdminTopUp(tx),
     ...toTransactionStatus(tx.status),
     adminName:     readAdminName(tx.admin),
+    adminId:       readAdminId(row, tx),
   };
 }
 
@@ -1055,6 +1116,8 @@ interface ApiCountry {
   is_active?: boolean | null;
   /** What this market calls the vehicle — `{ ar, en }`. Seeded per country. */
   vehicle_term?: { ar?: string | null; en?: string | null } | null;
+  /** IANA timezone of the market, e.g. "Asia/Amman". */
+  timezone?: string | null;
 }
 
 /** Does this look like a format mask ("5X XXX XXXX") rather than a number? */
@@ -1127,6 +1190,8 @@ function mapCountry(c: ApiCountry): Country | null {
     // neither the payload nor the seed has one, so callers fall through to the
     // neutral term instead of inheriting another country's word.
     vehicleTerm: toVehicleTerm(c.vehicle_term) ?? seed?.vehicleTerm,
+    // The market's own clock, for every time of day on screen (FAQ-6).
+    timeZone: toTimeZone(c.timezone) ?? seed?.timeZone,
   };
 }
 
@@ -1210,6 +1275,8 @@ interface ApiFleetMe {
     name_en?: string | null;
     dial_code?: string | null;
     vehicle_term?: { ar?: string | null; en?: string | null } | null;
+    /** As on `GET /countries`, when the profile repeats it. */
+    timezone?: string | null;
   } | null;
   currency?: string | null;
   currency_decimals?: number | null;
@@ -1278,6 +1345,9 @@ export const fleetAdminApi = {
       // back to the country seed and then to a neutral noun. See
       // `resolveVehicleTerm()` in @/hooks/useVehicleTerm.
       vehicleTerm:      toVehicleTerm(country.vehicle_term),
+      // Optional too: the roster and the seed supply the market's timezone
+      // when the profile does not. See `useMarketTime()`.
+      timeZone:         toTimeZone(country.timezone),
     };
   },
 };
@@ -1592,7 +1662,11 @@ export const fleetApi = {
       const pick = (...keys: string[]) => readNumber(...sources.flatMap((s) => keys.map((k) => s[k])));
       const battery: MotorcycleBattery = {
         level:       pick('battery_percentage', 'soc_pct', 'soc', 'battery_level'),
-        sohPct:      pick('soh_pct', 'soh'),
+        // `soh` is the one source (batteries.soh), at one decimal, and `null`
+        // means "no reading" (FAQ-11): once a payload carries the key, nothing
+        // else is read in its place. `soh_pct`, the older name, only counts on
+        // a payload with no `soh` at all.
+        sohPct:      sources.some((s) => 'soh' in s) ? pick('soh') : pick('soh_pct'),
         rangeKm:     pick('estimated_range_km', 'range_km'),
         voltage:     pick('voltage'),
         temperature: pick('temperature'),
@@ -2647,6 +2721,7 @@ interface ApiWalletStats {
   top_up_trend?: number | string | null;
   budget_used_pct?: number | string | null;
   budget_used_percent?: number | string | null;
+  /** Sent, but not read: it disagreed with the drivers list (FAQ-9). */
   active_drivers_count?: number;
 }
 
@@ -2665,6 +2740,8 @@ interface ApiTopUpOptions {
   balance?:          ApiMoneyFields | string | number | null;
   min_topup?:        ApiMoneyFields | string | number | null;
   min_topup_reason?: string | null;
+  /** A fixed-precision string, or `null` for no maximum. Absent on an older backend. */
+  max_topup?:        ApiMoneyFields | string | number | null;
   suggested_amounts?: Array<ApiMoneyFields | string | number> | null;
   service_prices?:   unknown;
 }
@@ -2694,6 +2771,25 @@ function readEnvelopeMoney(
 
 function readMinTopUpReason(raw: unknown): MinTopUpReason | null {
   return raw === 'below_service_price' || raw === 'absolute_floor' ? raw : null;
+}
+
+/**
+ * A top-up maximum (`max_topup`, or `meta.max` on a refusal), or **null** for
+ * "no maximum": `null`, absent (an older backend) or empty. A maximum that is
+ * not above zero is read the same way, with a warning: it would refuse every
+ * amount, which no configuration can mean, and the backend still applies
+ * whatever limit it really has.
+ */
+function readMaxTopUp(
+  value: ApiMoneyFields | string | number | null | undefined,
+  currency: string | null,
+  decimals: number | null,
+): Money | null {
+  if (value === null || value === undefined || value === '') return null;
+  const money = readEnvelopeMoney(value, currency, decimals);
+  if (money.minorUnits > 0) return money;
+  logger.warn('[Wallet] Ignoring a top-up maximum that is not above zero:', value);
+  return null;
 }
 
 /**
@@ -2745,6 +2841,56 @@ export function topUpBelowMinimumFrom(
     reason:   readMinTopUpReason(meta.min_topup_reason),
     message:  err.message,
   };
+}
+
+/**
+ * The `422 amount_above_max` a top-up is refused with — from `initiate` and
+ * from `charge-saved` alike — or **null** for any other failure.
+ *
+ * `meta` is `{ limit: "topup_max", max, currency, decimals }`. Like the
+ * minimum, the limit the backend just quoted belongs on the amount field;
+ * `maxTopUp` is null when it quoted none.
+ */
+export function topUpAboveMaximumFrom(err: unknown): { maxTopUp: Money | null } | null {
+  if (!(err instanceof ApiError) || err.status !== 422) return null;
+  if (err.code !== 'amount_above_max') return null;
+
+  const meta     = err.meta ?? {};
+  const currency = typeof meta.currency === 'string' ? meta.currency : null;
+  const decimals = typeof meta.decimals === 'number' ? meta.decimals : null;
+  const raw      = meta.max as ApiMoneyFields | string | number | null | undefined;
+
+  return { maxTopUp: readMaxTopUp(raw, currency, decimals) };
+}
+
+// ── Cancelling a pending top-up ──────────────────────────────────────────────
+
+/**
+ * Why `POST /fleet-admin/wallet/top-up/{transaction}/cancel` did not cancel:
+ *
+ * - `not_pending` (`409 topup_not_pending`): it has already ended. `status` is
+ *   what it is now (`meta.status`), or null when the backend did not say. The
+ *   row on screen is out of date: fetch it again.
+ * - `not_found` (`404 topup_not_found`): it is not this admin's to cancel.
+ * - `unavailable`: the route itself is missing (a 404 with no such code, or a
+ *   405) — a backend that does not have the endpoint yet.
+ *
+ * **Null** for anything else, which the caller shows like any failed request.
+ */
+export type CancelTopUpRefusal =
+  | { kind: 'not_pending'; status: Pick<WalletTransaction, 'status' | 'rawStatus'> | null }
+  | { kind: 'not_found' }
+  | { kind: 'unavailable' };
+
+export function cancelTopUpRefusalFrom(err: unknown): CancelTopUpRefusal | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.status === 409 && err.code === 'topup_not_pending') {
+    const now = err.meta?.status;
+    return { kind: 'not_pending', status: typeof now === 'string' && now ? toTransactionStatus(now) : null };
+  }
+  if (err.status === 404 && err.code === 'topup_not_found') return { kind: 'not_found' };
+  if (err.status === 404 || err.status === 405) return { kind: 'unavailable' };
+  return null;
 }
 
 // ── HyperPay (Jordan) ────────────────────────────────────────────────────────
@@ -3079,7 +3225,6 @@ export const walletApi = {
       // claims the backend never made.
       topUpTrend:         optionalPercent(s.top_up_trend_pct ?? s.top_up_trend),
       budgetUsedPercent:  optionalPercent(s.budget_used_pct ?? s.budget_used_percent),
-      activeDriversCount: s.active_drivers_count ?? 0,
     };
   },
 
@@ -3175,6 +3320,7 @@ export const walletApi = {
       balance:        readEnvelopeMoney(d.balance,   currency, decimals),
       minTopUp:       readEnvelopeMoney(d.min_topup, currency, decimals),
       minTopUpReason: readMinTopUpReason(d.min_topup_reason),
+      maxTopUp:       readMaxTopUp(d.max_topup, currency, decimals),
       suggestedAmounts: (Array.isArray(d.suggested_amounts) ? d.suggested_amounts : [])
         .map((a) => readEnvelopeMoney(a, currency, decimals)),
       servicePrices:  mapServicePrices(d.service_prices, currency, decimals),
@@ -3491,6 +3637,23 @@ export const walletApi = {
     };
   },
 
+  /**
+   * Cancel a pending top-up this admin started.
+   * Endpoint: POST /fleet-admin/wallet/top-up/{transaction}/cancel
+   *
+   * Resolves once the backend has cancelled it. The answer carries the top-up
+   * with `status: "cancelled"`, but nothing here keeps it: a cancelled top-up
+   * whose payment still confirms is credited and becomes `completed`, so the
+   * caller reads the ledger again instead. Every refusal **throws** the
+   * ApiError; read it with {@link cancelTopUpRefusalFrom}.
+   */
+  async cancelTopUp(transactionId: string): Promise<void> {
+    const res = await apiClient.post<{ success?: boolean; message?: string } | undefined>(
+      `/fleet-admin/wallet/top-up/${encodeURIComponent(transactionId)}/cancel`,
+    );
+    if (res?.success === false) throw new DeclinedError(res.message, 'Could not cancel the top-up.');
+  },
+
   // There is deliberately no direct credit. Every top-up is paid through a
   // gateway (initiate → card → verify, or charge-saved); the old unpaid
   // `POST /fleet-admin/wallet/top-up` is gone from the backend too (FA-408).
@@ -3744,6 +3907,8 @@ export const alarmsApi = {
 /** A swap or charging session row; every alias the mapper reads, typed (FA-007). */
 interface RawSession {
   id?: RawScalar | null;
+  /** The canonical reference, if the row carries one. See {@link sessionReference}. */
+  reference?: unknown;
   user?: { id?: RawScalar | null; name?: string | null } | null;
   driver?: { id?: RawScalar | null; name?: string | null } | null;
   station?: { name?: string | null } | null;
@@ -3812,12 +3977,31 @@ function hasCouponDiscount(pricing: unknown): boolean {
   return parseAmount(value, fractionDigitsOf(value)) > 0;
 }
 
+/**
+ * A session's canonical reference (FAQ-8): `SWP-<swap id>` for a battery swap,
+ * `CHG-<session id>` for a fast charge — the scheme of the wallet rows'
+ * `reference`, and what the driver's app shows.
+ *
+ * The row's own `reference` wins when it has one. The backend reply that
+ * defined the scheme only promises the field on wallet rows, so otherwise the
+ * reference is put together here from the row's kind and id, which is all the
+ * scheme is made of for a session. ⏳ If session rows gain a `reference` with
+ * any other shape, it shows as sent.
+ */
+function sessionReference(kind: SessionKind, s: RawSession): string | undefined {
+  const sent = typeof s.reference === 'string' ? s.reference.trim() : '';
+  if (sent) return sent;
+  const id = s.id != null ? String(s.id).trim() : '';
+  return id ? `${kind === 'swap' ? 'SWP' : 'CHG'}-${id}` : undefined;
+}
+
 function mapSession(kind: SessionKind, s: RawSession): DriverSession {
   // Real API: driver is `user`; station is `station` (swaps) or `pile` (charging).
   const driver: NonNullable<RawSession['user']> = s.user ?? s.driver ?? {};
   const station: NonNullable<RawSession['station']> = s.station ?? s.pile ?? s.cabinet ?? {};
   return {
     id:          String(s.id ?? ''),
+    reference:   sessionReference(kind, s),
     kind,
     driverId:    driver.id != null ? String(driver.id) : (s.driver_id != null ? String(s.driver_id) : undefined),
     driverName:  driver.name ?? s.driver_name ?? undefined,

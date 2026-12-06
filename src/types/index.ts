@@ -73,6 +73,12 @@ export interface Country {
   nationalNumberLength: number;
   /** What this market calls the vehicle. Absent when the payload omitted it. */
   vehicleTerm?: VehicleTerm;
+  /**
+   * The market's IANA timezone (`timezone` on `GET /countries`), e.g.
+   * 'Asia/Amman'. Times of day are shown in it, not in the browser's zone —
+   * see `useMarketTime()`. Absent when the payload omitted it.
+   */
+  timeZone?: string;
 }
 
 /**
@@ -113,6 +119,11 @@ export interface FleetProfile {
    * app must never substitute a word of its own.
    */
   vehicleTerm?: VehicleTerm;
+  /**
+   * The fleet's market timezone, when the profile's `country` block carries
+   * one. Usually absent: the country roster and the seed supply it then.
+   */
+  timeZone?: string;
 }
 
 export type VehicleStatus = 'active' | 'charging' | 'idle' | 'maintenance';
@@ -209,6 +220,8 @@ export interface BatteryStation {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /** @see SwappingStation.isoCountryCode */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   available: number;
@@ -465,6 +478,13 @@ export type SessionStatus = 'in_progress' | 'completed' | 'cancelled' | 'failed'
 
 export interface DriverSession {
   id: string;
+  /**
+   * The reference the driver's app and support use for this session:
+   * `SWP-<swap id>` or `CHG-<session id>`. The row's own `reference` when it
+   * carries one, otherwise built from the kind and the id. Absent only for a
+   * row with no id.
+   */
+  reference?: string;
   kind: SessionKind;
   driverId?: string;
   driverName?: string;
@@ -497,11 +517,16 @@ export interface DriverSession {
 export type TransactionType   =
   'top_up' | 'fast_charge' | 'battery_swap' | 'refund' | 'bonus' | 'bonus_reversal' | 'other';
 /**
- * The four statuses the backend stores, plus `'unknown'` — ours, not the
+ * The statuses the backend stores, plus `'unknown'` — ours, not the
  * backend's — for anything else it sends. The value it actually sent is kept in
  * {@link WalletTransaction.rawStatus}.
+ *
+ * `expired` is a top-up whose payment window passed with no payment; it never
+ * moved the balance. Neither it nor `cancelled` is final: a payment that
+ * confirms late is still credited once, and the row then reads `completed`.
+ * So a status is only ever what the last response said, never remembered.
  */
-export type TransactionStatus = 'completed' | 'pending' | 'failed' | 'cancelled' | 'unknown';
+export type TransactionStatus = 'completed' | 'pending' | 'failed' | 'cancelled' | 'expired' | 'unknown';
 
 /**
  * Which way the money moved: `'in'` = credit / refund, `'out'` = debit, and
@@ -529,6 +554,15 @@ export type TransactionPaymentMethod =
 
 export interface WalletTransaction {
   id: string;
+  /**
+   * The canonical reference, as the backend sends it in `reference`: the one
+   * the driver's app shows too. `SWP-<swap id>` for a battery swap,
+   * `CHG-<session id>` for a fast charge, `TXN-<wallet transaction id, 8
+   * digits>` for a top-up and everything else. **Absent on a backend that does
+   * not send it yet**; it is never made up here, since which id it carries
+   * depends on the kind of row.
+   */
+  reference?: string;
   createdAt: string;
   driverName: string;
   driverId: string;
@@ -571,6 +605,11 @@ export interface WalletTransaction {
   /** The backend's status verbatim, when it is not one we know (`status: 'unknown'`). */
   rawStatus?: string;
   adminName?: string;
+  /**
+   * The fleet admin who started the row: their id; **null** when the row says
+   * no admin did (a driver's own top-up); undefined when the row does not say.
+   */
+  adminId?: string | null;
 }
 
 export interface WalletStats {
@@ -582,7 +621,9 @@ export interface WalletStats {
   topUpTrend: number | null;
   /** % of the fleet's budget used. **null** when there is no budget — the line is hidden. */
   budgetUsedPercent: number | null;
-  activeDriversCount: number;
+  // No driver count here. The stats endpoint's `active_drivers_count` read 0
+  // for a fleet with five active drivers; the wallet page counts them from the
+  // drivers list, as the Drivers page does (FAQ-9).
 }
 
 /**
@@ -704,6 +745,12 @@ export interface TopUpOptions {
   balance: Money;
   minTopUp: Money;
   minTopUpReason: MinTopUpReason | null;
+  /**
+   * The most one top-up may be (`max_topup`), or **null** for no maximum: the
+   * backend sends `null` when none is set, and an older backend does not send
+   * the field at all. Never a number this app chose.
+   */
+  maxTopUp: Money | null;
   /** Quick-amount chips, in the backend's own order. Never re-sorted or filtered. */
   suggestedAmounts: Money[];
   /** Empty when the backend sends no prices — the UI just omits the hint. */
@@ -719,6 +766,12 @@ export interface SwappingStation {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /**
+   * The country the row itself states, **absent when it states none** (most
+   * rows today). Never derived from the city or the position here: where a
+   * station is, is decided in @/lib/country-bounds.
+   */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   readyBatteries: number;
@@ -740,6 +793,8 @@ export interface FastChargingCabinet {
   district: string;
   /** As recorded, `''` when unknown. Never defaulted to a city we guessed. */
   city: string;
+  /** @see SwappingStation.isoCountryCode */
+  isoCountryCode?: IsoCountryCode;
   /** @see Vehicle.coordinates — absent means unlocated, not "somewhere central". */
   coordinates?: { lat: number; lng: number };
   availablePorts: number;

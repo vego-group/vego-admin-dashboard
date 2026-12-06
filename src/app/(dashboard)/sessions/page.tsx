@@ -19,6 +19,7 @@ import { driversApi, sessionsApi, type ListPage } from '@/lib/api';
 import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { formatRelativeTime } from '@/lib/format';
 import { useFleetContext } from '@/hooks/useFleetContext';
+import { useMarketTime } from '@/hooks/useMarketTime';
 import type { Driver, DriverSession, SessionKind, SessionStatus } from '@/types';
 import { logger } from '@/lib/logger';
 
@@ -47,6 +48,7 @@ const NO_FILTERS: Filters = { status: '', driverId: '', from: '', to: '' };
 export default function SessionsPage() {
   const { t, locale } = useI18n();
   const { formatMoney } = useFleetContext();
+  const { formatDateTime } = useMarketTime();
   const [kind, setKind] = useState<SessionKind>('swap');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
@@ -222,6 +224,7 @@ export default function SessionsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-start text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" style={{ borderColor: 'rgb(var(--border))' }}>
+                    <th className="px-5 py-4 text-start">{t('sessions.reference')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.driver')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.station')}</th>
                     <th className="px-5 py-4 text-start">{t('sessions.status')}</th>
@@ -235,6 +238,16 @@ export default function SessionsPage() {
                     const st = STATUS_TONE[s.status];
                     return (
                       <tr key={`${s.kind}-${s.id}`} className="border-b transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40" style={{ borderColor: 'rgb(var(--border))' }}>
+                        {/* The reference the driver's app shows first, our own id
+                            under it (FAQ-8). Both are left-to-right tokens. */}
+                        <td className="whitespace-nowrap px-5 py-4">
+                          {s.reference ? (
+                            <>
+                              <span dir="ltr" className="block font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">{s.reference}</span>
+                              {s.id && <span dir="ltr" className="block text-[11px] text-slate-400" title={t('common.internalId')}>#{s.id}</span>}
+                            </>
+                          ) : '—'}
+                        </td>
                         <td className="px-5 py-4">
                           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
                             <User className="h-3.5 w-3.5 text-slate-400" />
@@ -250,10 +263,18 @@ export default function SessionsPage() {
                           ) : '—'}
                         </td>
                         <td className="px-5 py-4"><Badge tone={st.tone} dot>{t(st.key)}</Badge></td>
-                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
+                        {/* "3 hours ago" on the row; the exact time, in the market
+                            timezone with its offset, on hover (FAQ-6). */}
+                        <td
+                          className="px-5 py-4 text-slate-500 dark:text-slate-400"
+                          title={s.startedAt ? formatDateTime(s.startedAt) : undefined}
+                        >
                           {s.startedAt ? formatRelativeTime(s.startedAt, locale) : '—'}
                         </td>
-                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
+                        <td
+                          className="px-5 py-4 text-slate-500 dark:text-slate-400"
+                          title={s.endedAt ? formatDateTime(s.endedAt) : undefined}
+                        >
                           {s.endedAt ? formatRelativeTime(s.endedAt, locale) : '—'}
                         </td>
                         <td className="px-5 py-4 font-semibold tabular-nums text-slate-900 dark:text-slate-100">

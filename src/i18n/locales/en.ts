@@ -71,6 +71,8 @@ const en = {
     signOut: 'Sign Out',
     signIn: 'Sign In',
     lastKnownPositions: 'Last known positions',
+    // A record's own id in this system, shown small under its reference.
+    internalId: 'Internal ID',
     realtime: 'Real-time',
   },
   nav: {
@@ -137,6 +139,8 @@ const en = {
     clearFilters: 'Clear filters',
     dateRangeInvalid: 'The "From" date is after the "To" date.',
     loadFailed: "Sessions couldn't be loaded.",
+    // The reference the driver's app shows: SWP-55, CHG-12.
+    reference: 'Reference',
     driver: 'Driver',
     station: 'Station',
     status: 'Status',
@@ -283,6 +287,11 @@ const en = {
     assignmentHint:
       'Use the Assign {{Vehicle}} action in the drivers list to give this driver a {{vehicle}}. You can change the assignment at any time.',
     fullNameRequired: 'Full name is required',
+    // The backend's rule for a name: no < or >, no invisible characters, 1–100 characters.
+    fullNameNoAngleBrackets: "A name can't contain < or >.",
+    fullNameHiddenCharacters:
+      'This name contains hidden characters, which often come with copied text. Type the name again.',
+    fullNameTooLong: 'A name can be at most {{max}} characters long.',
     phoneRequired: 'Phone number is required',
     phoneInvalid: 'Please enter a valid phone number',
     phoneInvalidForCountry: 'Enter a valid {{country}} mobile number (e.g. {{example}})',
@@ -342,21 +351,28 @@ const en = {
     deactivate: 'Deactivate Driver',
     block: 'Block Driver',
     unblock: 'Unblock Driver',
-    // Block / deactivate confirmation dialogs
-    blockConfirmTitle: 'Block this driver?',
-    blockConfirmDescription:
-      'This will immediately log the driver out of the app and cancel any battery swap or charging session currently in progress.',
-    deactivateConfirmTitle: 'Set this driver to inactive?',
-    deactivateConfirmDescription:
-      'Setting this driver to inactive will immediately restrict their access the same way blocking does, including cancelling any battery swap or charging session currently in progress.',
+    // The one confirmation for all four status changes: a title naming the
+    // action and the driver, then one line on what happens.
+    confirmActivateTitle: 'Activate {{name}}?',
+    confirmActivateDescription: "The driver can use the app and your fleet's services again.",
+    confirmDeactivateTitle: 'Deactivate {{name}}?',
+    confirmDeactivateDescription:
+      'The driver loses access to the app at once, and any battery swap or charging session in progress is cancelled.',
+    confirmBlockTitle: 'Block {{name}}?',
+    confirmBlockDescription:
+      'The driver is signed out of the app at once and cannot sign in, and any battery swap or charging session in progress is cancelled.',
+    confirmUnblockTitle: 'Unblock {{name}}?',
+    confirmUnblockDescription: "The block on the driver's access to the app is removed.",
     // Status badge tooltips
     inactiveTooltip:
       'Inactive drivers cannot access the app — access is restricted the same way as blocked drivers.',
     blockedTooltip:
       'Blocked drivers are logged out immediately and cannot access the app.',
-    // Block / deactivate success feedback
-    blockedSuccessTitle: 'Driver blocked',
-    deactivatedSuccessTitle: 'Driver set to inactive',
+    // The one success toast for all four. A second line lists cancelled sessions.
+    statusToastActivated: '{{name}} was activated.',
+    statusToastDeactivated: '{{name}} was deactivated.',
+    statusToastBlocked: '{{name}} was blocked.',
+    statusToastUnblocked: '{{name}} was unblocked.',
     swapSessionCancelled: '{{count}} active swap session was cancelled.',
     swapSessionsCancelled: '{{count}} active swap sessions were cancelled.',
     chargingSessionCancelled: '{{count}} active charging session was cancelled.',
@@ -412,6 +428,9 @@ const en = {
     minTopUpAbsoluteFloor: 'The minimum top-up is {{amount}}.',
     minTopUpBelowServicePrice:
       'The minimum top-up is {{amount}} — a top-up has to leave the wallet able to pay for at least one battery swap or one fast charge.',
+    // Maximum top-up — also the backend's (`max_topup`, or `422 amount_above_max`).
+    maxTopUpHint: 'Maximum top-up: {{amount}}',
+    maxTopUpExceeded: 'The maximum top-up is {{amount}}.',
     servicePricesHint: 'Current prices — {{prices}}',
     servicePriceBatterySwap: 'Battery swap',
     servicePriceFastCharge: 'Fast charge',
@@ -437,6 +456,7 @@ const en = {
     // Translated stand-ins for the client's English error text (FA-422).
     initiateFailed: "The payment couldn't be started. Nothing has been charged. Please try again.",
     topUpBelowMinimum: 'This amount is below the minimum top-up.',
+    topUpAboveMaximum: 'This amount is above the maximum top-up.',
     // The fleet profile has no country yet (FA-424): Pay waits for it.
     topUpCountryUnknown: "Couldn't load your fleet's country",
     topUpCountryUnknownHint: 'Card payments depend on it, so Pay stays off until it loads. Nothing has been charged.',
@@ -747,6 +767,9 @@ const en = {
     smartMobility: 'Smart Mobility Management System',
     noFleetAdminAccess: "This account doesn't have access to the Fleet Admin dashboard.",
     sessionExpired: 'Your session has expired. Please sign in again.',
+    // A blocked or inactive account: on the login page after the app signs it
+    // out, and inline when sign-in itself is refused.
+    accountDisabled: "This account has been disabled. Contact your fleet's administrator.",
     signedOutThisDeviceOnly: "Signed out on this device only. The server didn't confirm the sign-out.",
     cannotConnect: 'Cannot connect to the server. Please check your connection and try again.',
     // Login page
@@ -837,6 +860,8 @@ const en = {
     error: 'Error',
     errorSubtitle: 'Needs attention',
     totalPorts: 'Total Ports',
+    // Under Total Ports: how many cabinets those ports are in.
+    cabinetsCount: '{{count}} cabinets',
     cabinetLocations: 'Cabinet Locations',
     realtimeMap: 'Charging port availability across the city, as last reported',
     all: 'All',
@@ -887,7 +912,9 @@ const en = {
     totalSpent: 'Total Spent',
     avgPerDriver: 'Avg Per Driver',
     ofBudget: '{{percent}}% of budget',
+    // Under "Avg Per Driver": the number of active drivers, as on the Drivers page.
     acrossDrivers: 'Across {{count}} active drivers',
+    acrossOneDriver: 'Across 1 active driver',
     allDrivers: 'All Drivers',
     allTypes: 'All Types',
     allStatuses: 'All Status',
@@ -895,6 +922,8 @@ const en = {
     fromDate: 'From',
     toDate: 'To',
     date: 'Date',
+    // The reference the driver's app shows: TXN-00001234, SWP-55, CHG-12.
+    reference: 'Reference',
     driver: 'Driver',
     amount: 'Amount',
     type: 'Type',
@@ -920,7 +949,22 @@ const en = {
     statusPending: 'Pending',
     statusFailed: 'Failed',
     statusCancelled: 'Cancelled',
+    // A top-up nobody paid before its payment window closed. Nothing to pay.
+    statusExpired: 'Expired',
     statusOther: 'Other ({{value}})',
+    refresh: 'Refresh',
+    // Cancelling a pending top-up. `{{status}}` is one of the status labels above.
+    cancelTopUpTitle: 'Cancel this top-up?',
+    cancelTopUpDescription:
+      '{{amount}} for {{driver}}. The pending payment is closed. If the card is still charged afterwards, the amount is added to the wallet.',
+    cancelTopUpConfirm: 'Cancel top-up',
+    cancelTopUpKeep: 'Keep it',
+    cancelTopUpDone: 'The top-up was cancelled.',
+    cancelTopUpFailed: "The top-up wasn't cancelled.",
+    cancelTopUpNotPending: 'This top-up is no longer pending. Its status is now "{{status}}". The list has been refreshed.',
+    cancelTopUpNotPendingUnknown: 'This top-up is no longer pending. The list has been refreshed.',
+    cancelTopUpNotYours: 'Only the admin who started this top-up can cancel it.',
+    cancelTopUpUnavailable: "Top-ups can't be cancelled from this dashboard yet.",
     helpTitle: 'Need Help with Transactions?',
     helpDescription: 'Our financial operations team is available 24/7 to resolve top-up issues or adjust wallet balances for your drivers.',
     contactFinanceTeam: 'Contact Finance Team',

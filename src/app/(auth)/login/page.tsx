@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Clock, Info, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { AUTH_NETWORK_ERROR, useAuthStore } from '@/store/auth';
+import { Ban, ChevronDown, Clock, Info, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AUTH_ACCOUNT_DISABLED, AUTH_NETWORK_ERROR, useAuthStore } from '@/store/auth';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useCountries } from '@/hooks/useCountries';
 import { BrandPanel } from '@/components/auth/BrandPanel';
@@ -136,6 +136,18 @@ export default function LoginPage() {
               </div>
             )}
 
+            {/* A request answered 403 `account_*`: the account was blocked or
+                set inactive while signed in, and the app signed it out (FAQ-7). */}
+            {signOutReason === 'account_disabled' && (
+              <div
+                role="alert"
+                className="mt-6 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-600"
+              >
+                <Ban className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{t('auth.accountDisabled')}</span>
+              </div>
+            )}
+
             {/* An API call answered 401: the token expired or was revoked. */}
             {signOutReason === 'session_expired' && (
               <div
@@ -264,9 +276,13 @@ export default function LoginPage() {
                 {isLoading ? t('auth.sending') : t('auth.continue')}
               </button>
 
+              {/* Sign-in refused for a disabled account is said here, inline,
+                  in the app's own words; anything else in the server's. */}
               {error && (
-                <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-600">
-                  {error === AUTH_NETWORK_ERROR ? t('auth.cannotConnect') : error}
+                <div role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-600">
+                  {error === AUTH_NETWORK_ERROR ? t('auth.cannotConnect')
+                    : error === AUTH_ACCOUNT_DISABLED ? t('auth.accountDisabled')
+                    : error}
                 </div>
               )}
             </form>

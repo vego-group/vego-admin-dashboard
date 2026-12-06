@@ -89,6 +89,7 @@ const ar: Translations = {
     signOut: 'تسجيل الخروج',
     signIn: 'تسجيل الدخول',
     lastKnownPositions: 'آخر المواقع المعروفة',
+    internalId: 'المعرّف الداخلي',
     realtime: 'الوقت الفعلي',
   },
   nav: {
@@ -155,6 +156,7 @@ const ar: Translations = {
     clearFilters: 'مسح الفلاتر',
     dateRangeInvalid: 'تاريخ «من» بعد تاريخ «إلى».',
     loadFailed: 'تعذّر تحميل الجلسات.',
+    reference: 'المرجع',
     driver: 'السائق',
     station: 'المحطة',
     status: 'الحالة',
@@ -296,6 +298,11 @@ const ar: Translations = {
     assignmentHint:
       'استخدم إجراء «تعيين {{vehicle}}» في قائمة السائقين لتعيين {{vehicle}} لهذا السائق. ويمكنك تغيير التعيين في أي وقت.',
     fullNameRequired: 'الاسم الكامل مطلوب',
+    // قاعدة الخادم للاسم: بدون < أو >، وبدون رموز غير ظاهرة، ومن 1 إلى 100 حرف.
+    fullNameNoAngleBrackets: 'لا يمكن أن يحتوي الاسم على أيٍّ من الرمزين < و >.',
+    fullNameHiddenCharacters:
+      'يحتوي هذا الاسم على رموز غير ظاهرة، وهي ترافق النص المنسوخ غالباً. اكتب الاسم من جديد.',
+    fullNameTooLong: 'الحد الأقصى لطول الاسم {{max}} حرف.',
     phoneRequired: 'رقم الهاتف مطلوب',
     phoneInvalid: 'الرجاء إدخال رقم هاتف صحيح',
     phoneInvalidForCountry: 'أدخل رقم جوال صحيحًا في {{country}} (مثال: {{example}})',
@@ -354,21 +361,28 @@ const ar: Translations = {
     deactivate: 'إلغاء تفعيل السائق',
     block: 'حظر السائق',
     unblock: 'إلغاء حظر السائق',
-    // Block / deactivate confirmation dialogs
-    blockConfirmTitle: 'حظر هذا السائق؟',
-    blockConfirmDescription:
-      'سيؤدي هذا إلى تسجيل خروج السائق من التطبيق فورًا وإلغاء أي عملية تبديل بطارية أو شحن جارية حاليًا.',
-    deactivateConfirmTitle: 'تعيين هذا السائق كغير نشط؟',
-    deactivateConfirmDescription:
-      'سيؤدي تعيين السائق كغير نشط إلى تقييد وصوله فورًا بنفس طريقة الحظر، بما في ذلك إلغاء أي عملية تبديل بطارية أو شحن جارية حاليًا.',
+    // نافذة تأكيد واحدة للإجراءات الأربعة: عنوان يسمّي الإجراء والسائق، ثم سطر
+    // واحد يوضّح ما سيحدث.
+    confirmActivateTitle: 'تفعيل {{name}}؟',
+    confirmActivateDescription: 'سيتمكن السائق من استخدام التطبيق وخدمات أسطولك مجدداً.',
+    confirmDeactivateTitle: 'إلغاء تفعيل {{name}}؟',
+    confirmDeactivateDescription:
+      'سيفقد السائق إمكانية استخدام التطبيق فوراً، وستُلغى أي عملية تبديل بطارية أو شحن جارية.',
+    confirmBlockTitle: 'حظر {{name}}؟',
+    confirmBlockDescription:
+      'سيُسجَّل خروج السائق من التطبيق فوراً ولن يتمكن من الدخول، وستُلغى أي عملية تبديل بطارية أو شحن جارية.',
+    confirmUnblockTitle: 'إلغاء حظر {{name}}؟',
+    confirmUnblockDescription: 'سيُرفع الحظر عن دخول السائق إلى التطبيق.',
     // Status badge tooltips
     inactiveTooltip:
       'السائقون غير النشطين لا يمكنهم الوصول إلى التطبيق — يتم تقييد وصولهم بنفس طريقة السائقين المحظورين.',
     blockedTooltip:
       'يتم تسجيل خروج السائقين المحظورين فورًا ولا يمكنهم الوصول إلى التطبيق.',
-    // Block / deactivate success feedback
-    blockedSuccessTitle: 'تم حظر السائق',
-    deactivatedSuccessTitle: 'تم تعيين السائق كغير نشط',
+    // رسالة نجاح واحدة للإجراءات الأربعة، وسطرها الثاني يذكر الجلسات الملغاة.
+    statusToastActivated: 'تم تفعيل {{name}}.',
+    statusToastDeactivated: 'تم إلغاء تفعيل {{name}}.',
+    statusToastBlocked: 'تم حظر {{name}}.',
+    statusToastUnblocked: 'تم إلغاء حظر {{name}}.',
     swapSessionCancelled: 'تم إلغاء {{count}} عملية تبديل بطارية نشطة.',
     swapSessionsCancelled: 'تم إلغاء {{count}} عمليات تبديل بطارية نشطة.',
     chargingSessionCancelled: 'تم إلغاء {{count}} عملية شحن نشطة.',
@@ -423,6 +437,9 @@ const ar: Translations = {
     minTopUpAbsoluteFloor: 'الحد الأدنى للشحن هو {{amount}}.',
     minTopUpBelowServicePrice:
       'الحد الأدنى للشحن هو {{amount}} — يجب أن يكفي رصيد المحفظة بعد الشحن لتبديل بطارية واحد أو شحن سريع واحد على الأقل.',
+    // الحد الأقصى للشحن — يأتي من الخادم أيضاً.
+    maxTopUpHint: 'الحد الأقصى للشحن: {{amount}}',
+    maxTopUpExceeded: 'الحد الأقصى للشحن هو {{amount}}.',
     servicePricesHint: 'الأسعار الحالية — {{prices}}',
     servicePriceBatterySwap: 'تبديل بطارية',
     servicePriceFastCharge: 'شحن سريع',
@@ -447,6 +464,7 @@ const ar: Translations = {
     initiateIncomplete: 'وصل رد خادم الدفع ناقصاً، لذا لم يُفتح نموذج البطاقة. لم يُخصم أي مبلغ. يُرجى المحاولة مرة أخرى.',
     initiateFailed: 'تعذّر بدء الدفع. لم يُخصم أي مبلغ. يُرجى المحاولة مرة أخرى.',
     topUpBelowMinimum: 'هذا المبلغ أقل من الحد الأدنى للشحن.',
+    topUpAboveMaximum: 'هذا المبلغ أعلى من الحد الأقصى للشحن.',
     topUpCountryUnknown: 'تعذّر تحميل بلد الأسطول',
     topUpCountryUnknownHint: 'يعتمد الدفع بالبطاقة على بلد الأسطول، لذا يبقى زر الدفع معطّلاً حتى يُحمَّل. لم يُخصم أي مبلغ.',
     // كانت هذه النصوص مكتوبة بالإنجليزية داخل TopUpModal، ولا يطالها تبديل اللغة.
@@ -740,6 +758,7 @@ const ar: Translations = {
     smartMobility: 'نظام إدارة التنقل الذكي',
     noFleetAdminAccess: 'هذا الحساب ليس لديه صلاحية الدخول إلى لوحة إدارة الأسطول.',
     sessionExpired: 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى.',
+    accountDisabled: 'تم إيقاف هذا الحساب. تواصل مع مسؤول الأسطول.',
     signedOutThisDeviceOnly: 'تم تسجيل الخروج على هذا الجهاز فقط. لم يؤكّد الخادم تسجيل الخروج.',
     cannotConnect: 'تعذّر الاتصال بالخادم. تحقّق من الاتصال وحاول مرة أخرى.',
     // صفحة تسجيل الدخول
@@ -829,6 +848,8 @@ const ar: Translations = {
     error: 'خطأ',
     errorSubtitle: 'تحتاج انتباهاً',
     totalPorts: 'إجمالي المنافذ',
+    // صيغة تصحّ مع أي عدد.
+    cabinetsCount: 'عدد الخزائن: {{count}}',
     cabinetLocations: 'مواقع الخزائن',
     realtimeMap: 'توفر منافذ الشحن عبر المدينة كما أُبلغ عنه آخر مرة',
     all: 'الكل',
@@ -879,7 +900,9 @@ const ar: Translations = {
     totalSpent: 'إجمالي المنصرف',
     avgPerDriver: 'متوسط لكل سائق',
     ofBudget: '{{percent}}% من الميزانية',
-    acrossDrivers: 'عبر {{count}} سائق نشط',
+    // صيغة تصحّ مع أي عدد، فتمييز العدد («5 سائقين»، «11 سائقاً») لا يُكتب بنص واحد.
+    acrossDrivers: 'عدد السائقين النشطين: {{count}}',
+    acrossOneDriver: 'سائق نشط واحد',
     allDrivers: 'كل السائقين',
     allTypes: 'كل الأنواع',
     allStatuses: 'كل الحالات',
@@ -887,6 +910,7 @@ const ar: Translations = {
     fromDate: 'من',
     toDate: 'إلى',
     date: 'التاريخ',
+    reference: 'المرجع',
     driver: 'السائق',
     amount: 'المبلغ',
     type: 'النوع',
@@ -912,7 +936,22 @@ const ar: Translations = {
     statusPending: 'قيد الانتظار',
     statusFailed: 'فشل',
     statusCancelled: 'ملغي',
+    // عملية شحن لم تُدفع قبل انتهاء مهلة الدفع. لا يوجد ما يُدفع.
+    statusExpired: 'منتهية',
     statusOther: 'أخرى ({{value}})',
+    refresh: 'تحديث',
+    // إلغاء عملية شحن قيد الانتظار. ‏{{status}} أحد أسماء الحالات أعلاه.
+    cancelTopUpTitle: 'إلغاء عملية الشحن هذه؟',
+    cancelTopUpDescription:
+      '{{amount}} للسائق {{driver}}. ستُغلق عملية الدفع المعلّقة. وإذا خُصم المبلغ من البطاقة بعد ذلك فسيُضاف إلى المحفظة.',
+    cancelTopUpConfirm: 'إلغاء الشحن',
+    cancelTopUpKeep: 'إبقاء العملية',
+    cancelTopUpDone: 'تم إلغاء عملية الشحن.',
+    cancelTopUpFailed: 'لم يتم إلغاء عملية الشحن.',
+    cancelTopUpNotPending: 'لم تعد عملية الشحن هذه قيد الانتظار، وحالتها الآن «{{status}}». تم تحديث القائمة.',
+    cancelTopUpNotPendingUnknown: 'لم تعد عملية الشحن هذه قيد الانتظار. تم تحديث القائمة.',
+    cancelTopUpNotYours: 'لا يمكن إلغاء عملية الشحن هذه إلا من حساب المشرف الذي بدأها.',
+    cancelTopUpUnavailable: 'لا يمكن إلغاء عمليات الشحن من هذه اللوحة حالياً.',
     helpTitle: 'هل تحتاج مساعدة في المعاملات؟',
     helpDescription: 'فريق العمليات المالية متاح 24/7 لحل مشكلات الشحن أو تعديل أرصدة المحفظة للسائقين.',
     contactFinanceTeam: 'تواصل مع فريق المالية',

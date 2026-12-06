@@ -21,7 +21,8 @@ import {
 import { loadMoyasar } from '@/lib/moyasar';
 import { useFleetContext } from '@/hooks/useFleetContext';
 import {
-  hyperPayRefusalFrom, isIdempotencyConflict, PaymentSetupError, topUpBelowMinimumFrom, walletApi,
+  hyperPayRefusalFrom, isIdempotencyConflict, PaymentSetupError, topUpAboveMaximumFrom, topUpBelowMinimumFrom,
+  walletApi,
   type MoyasarPaymentData,
 } from '@/lib/api';
 import { isIndeterminateFailure } from '@/lib/api/client';
@@ -154,6 +155,21 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
    */
   const [minOverride, setMinOverride] =
     useState<{ minTopUp: Money; reason: MinTopUpReason | null } | null>(null);
+  /**
+   * The maximum the backend refused a submission against (`422
+   * amount_above_max`). Like the minimum above, it outranks what
+   * `topup-options` said — or did not say — when the modal opened.
+   */
+  const [maxOverride, setMaxOverride] = useState<Money | null>(null);
+  /**
+   * The backend has answered `422 amount_whole_only_in_test` since this form
+   * opened: HyperPay is in test mode, which takes whole amounts only. Nothing
+   * says so before the first `initiate`, so the first fractional amount still
+   * goes to the backend; from its answer on, Pay stays off for the next one,
+   * with the reason under the field. Held for this opening of the form only:
+   * the mode is a backend setting, and going live must not need a client reset.
+   */
+  const [wholeAmountsOnly, setWholeAmountsOnly] = useState(false);
 
   // Moyasar form container
   const moyasarRef = useRef<HTMLDivElement>(null);
@@ -179,7 +195,7 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
       .finally(() => setBalanceLoading(false));
 
     const opts = walletApi.getTopUpOptions(driverId)
-      .then((next) => { setOptions(next); setMinOverride(null); })
+      .then((next) => { setOptions(next); setMinOverride(null); setMaxOverride(null); })
       .catch((err) => {
         // No options means no chips and no stated minimum — never a guessed one.
         // The backend still enforces its floor, and the 422 below reports it.
@@ -219,6 +235,8 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
     setFetchedBalance(null);
     setOptions(null);
     setMinOverride(null);
+    setMaxOverride(null);
+    setWholeAmountsOnly(false);
     setSavedCards([]);
     setCardMode('new');
     setSelectedCardId(null);
@@ -361,6 +379,20 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
       ? t('drivers.minTopUpBelowServicePrice', { amount: formatAmount(money) })
       : t('drivers.minTopUpAbsoluteFloor',     { amount: formatAmount(money) });
 
+  // The maximum is the backend's (`max_topup`), or the one it last refused
+  // against. Null means no maximum is known: nothing is shown and nothing is
+  // blocked here, exactly as before the field existed.
+  const maxTopUp     = maxOverride ?? options?.maxTopUp ?? null;
+  const aboveMaximum = maxTopUp != null && amountMinorUnits > 0 && compareToInput(maxTopUp) > 0;
+  const maximumMessage = (money: Money): string =>
+    t('drivers.maxTopUpExceeded', { amount: formatAmount(money) });
+
+  // What the field states before anything is wrong: the limits that are known.
+  const limitsHint = [
+    minTopUp ? t('drivers.minTopUpHint', { amount: formatAmount(minTopUp) }) : null,
+    maxTopUp ? t('drivers.maxTopUpHint', { amount: formatAmount(maxTopUp) }) : null,
+  ].filter(Boolean).join(' · ');
+
   // Named only where the gateway is known — never "Moyasar" to a Jordanian fleet.
   const gateway = gatewayNameFor(isoCountryCode);
   const securePaymentLabel = gateway
@@ -401,10 +433,13 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
   // it keeps Pay disabled and puts the reason under the field, rather than
   // letting an enabled-looking button answer with an error. The test server's
   // whole-amounts rule is the backend's to enforce (see handledAsHyperPayRefusal).
-  const hyperPayIssue = expectHyperPay && amountMinorUnits > 0
-    ? hyperPayAmountIssue(amount.trim())
-    : null;
-  const amountInvalid = tooPrecise || belowMinimum || hyperPayIssue !== null;
+  const hyperPayIssue: 'amount_precision' | 'amount_whole_only_in_test' | null =
+    !expectHyperPay || amountMinorUnits <= 0 ? null
+      : hyperPayAmountIssue(amount.trim())
+        // Once the backend has said it is in test mode, a fractional amount is
+        // refused here too (see `wholeAmountsOnly`).
+        ?? (wholeAmountsOnly && amountMinorUnits % scale !== 0 ? 'amount_whole_only_in_test' : null);
+  const amountInvalid = tooPrecise || belowMinimum || aboveMaximum || hyperPayIssue !== null;
   const tooPreciseMessage = t('drivers.topUpAmountTooPrecise', { decimals: knownDecimals ?? 0 });
 
   // ── Handlers ────────────────────────────────────────────────────────────────
@@ -416,10 +451,8 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
     if (tooPrecise)               { setAmountError(tooPreciseMessage); return false; }
     if (amountMinorUnits <= 0)    { setAmountError(t('drivers.topUpAmountInvalid'));  return false; }
     if (belowMinimum && minTopUp) { setAmountError(minimumMessage(minTopUp, minReason)); return false; }
-    if (expectHyperPay) {
-      const issue = hyperPayAmountIssue(trimmed);
-      if (issue) { setAmountError(hyperPayAmountMessage(issue)); return false; }
-    }
+    if (aboveMaximum && maxTopUp) { setAmountError(maximumMessage(maxTopUp)); return false; }
+    if (hyperPayIssue)            { setAmountError(hyperPayAmountMessage(hyperPayIssue)); return false; }
     return true;
   };
 
@@ -450,6 +483,29 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
   };
 
   /**
+   * A `422 amount_above_max`, from `initiate` or `charge-saved`: the same
+   * treatment as the minimum. The limit the backend quoted (`meta.max`) goes
+   * under the field and holds Pay off for the next amount above it.
+   */
+  const handledAsAboveMaximum = (err: unknown): boolean => {
+    const rejected = topUpAboveMaximumFrom(err);
+    if (!rejected) return false;
+
+    if (rejected.maxTopUp) {
+      setMaxOverride(rejected.maxTopUp);
+      setAmountError(maximumMessage(rejected.maxTopUp));
+    } else {
+      // No `meta.max` to quote: the backend's sentence, or ours. Never "HTTP 422".
+      setAmountError(serverMessage(err) ?? t('drivers.topUpAboveMaximum'));
+    }
+
+    setApiError('');
+    setInitiated(null);
+    setStep('amount');
+    return true;
+  };
+
+  /**
    * HyperPay's refusals: no billing address yet (collect it, then retry), or an
    * amount HyperPay cannot take (back on the field, in the backend's own words
    * when it sent some). Returns false for anything else.
@@ -465,6 +521,8 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
       return true;
     }
     if (refusal.code === 'amount_precision' || refusal.code === 'amount_whole_only_in_test') {
+      // Test mode, in the backend's own words: hold the next fractional amount here.
+      if (refusal.code === 'amount_whole_only_in_test') setWholeAmountsOnly(true);
       setAmountError(refusal.message ?? hyperPayAmountMessage(refusal.code));
       setApiError('');
       setInitiated(null);
@@ -550,7 +608,7 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
       setInitiated({ attemptKey: forAttempt, data: result.paymentData });
     } catch (err) {
       if (seq !== initiateSeq.current) return;
-      if (!handledAsBelowMinimum(err) && !handledAsHyperPayRefusal(err)) {
+      if (!handledAsBelowMinimum(err) && !handledAsAboveMaximum(err) && !handledAsHyperPayRefusal(err)) {
         // No answer (network, timeout, 5xx): `initiate` never charges, so say so.
         if (isIndeterminateFailure(err)) setApiError(t('drivers.initiateNoAnswer'));
         // An answer the gateway form can't be opened on (FA-112): likewise
@@ -670,7 +728,7 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
         return;
       }
       endAttempt();
-      if (!handledAsBelowMinimum(err)) {
+      if (!handledAsBelowMinimum(err) && !handledAsAboveMaximum(err)) {
         logger.error('[TopUpModal] charge-saved failed:', err);
         setApiError(failureMessage(err, t, t('drivers.chargeFailed')));
       }
@@ -800,20 +858,21 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
                 />
               </div>
 
-              {/* The minimum is stated up front, and becomes the error the moment
-                  the entered amount falls under it. HyperPay's rules likewise. */}
+              {/* The limits are stated up front, and become the error the moment
+                  the entered amount falls outside them. HyperPay's rules
+                  likewise. Whatever turns Pay off says why, here (FAQ-1). */}
               {amountError ? (
-                <p className="mt-1 text-xs text-rose-600">{amountError}</p>
+                <p role="alert" className="mt-1 text-xs text-rose-600">{amountError}</p>
               ) : tooPrecise ? (
-                <p className="mt-1 text-xs text-rose-600">{tooPreciseMessage}</p>
+                <p role="alert" className="mt-1 text-xs text-rose-600">{tooPreciseMessage}</p>
               ) : belowMinimum && minTopUp ? (
-                <p className="mt-1 text-xs text-rose-600">{minimumMessage(minTopUp, minReason)}</p>
+                <p role="alert" className="mt-1 text-xs text-rose-600">{minimumMessage(minTopUp, minReason)}</p>
+              ) : aboveMaximum && maxTopUp ? (
+                <p role="alert" className="mt-1 text-xs text-rose-600">{maximumMessage(maxTopUp)}</p>
               ) : hyperPayIssue ? (
-                <p className="mt-1 text-xs text-rose-600">{hyperPayAmountMessage(hyperPayIssue)}</p>
-              ) : minTopUp ? (
-                <p className="mt-1 text-xs text-slate-400">
-                  {t('drivers.minTopUpHint', { amount: formatAmount(minTopUp) })}
-                </p>
+                <p role="alert" className="mt-1 text-xs text-rose-600">{hyperPayAmountMessage(hyperPayIssue)}</p>
+              ) : limitsHint ? (
+                <p className="mt-1 text-xs text-slate-400">{limitsHint}</p>
               ) : null}
 
               {/* What the service-price floor is actually made of. */}
