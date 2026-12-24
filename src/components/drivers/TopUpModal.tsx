@@ -11,6 +11,7 @@ import { BillingAddressForm } from '@/components/wallet/BillingAddressForm';
 import { SavedCardsList, brandLabel } from '@/components/wallet/SavedCardsList';
 import { useI18n } from '@/i18n/I18nProvider';
 import { cn } from '@/lib/cn';
+import { currencyName } from '@/lib/country';
 import { formatCurrency } from '@/lib/format';
 import { hyperPayAmountIssue, storeHyperPayCheckout } from '@/lib/hyperpay';
 import { newIdempotencyKey } from '@/lib/idempotency';
@@ -19,6 +20,7 @@ import {
   amountStep, decimalsForCurrency, exceedsDecimals, fractionDigitsOf, fromMinorUnits, toMinorUnits,
 } from '@/lib/money';
 import { loadMoyasar } from '@/lib/moyasar';
+import { useCountries } from '@/hooks/useCountries';
 import { useFleetContext } from '@/hooks/useFleetContext';
 import {
   hyperPayRefusalFrom, isIdempotencyConflict, PaymentSetupError, topUpAboveMaximumFrom, topUpBelowMinimumFrom,
@@ -80,6 +82,7 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
     formatMoney, currency, currencyDecimals, currencyStatus, isoCountryCode,
     isLoading: profileLoading, refresh: refreshProfile,
   } = useFleetContext();
+  const { countries } = useCountries();
   const router = useRouter();
 
   const [step, setStep]               = useState<Step>('amount');
@@ -823,8 +826,9 @@ export function TopUpModal({ open, onClose, driver }: TopUpModalProps) {
             {/* Amount input */}
             <div>
               <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                {/* The currency as a word here; the field itself keeps the code. */}
                 {currencyLabel
-                  ? t('drivers.topUpAmountWithCurrency', { currency: currencyLabel })
+                  ? t('drivers.topUpAmountWithCurrency', { currency: currencyName(countries, currencyLabel, locale) })
                   : t('drivers.topUpAmount')}{' '}
                 <span className="text-rose-500">*</span>
               </label>

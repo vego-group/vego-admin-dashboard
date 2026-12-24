@@ -17,6 +17,7 @@ import {
   phoneLengthFromRegex,
   seededCountries,
   seededCurrencyFor,
+  toCurrencyName,
   toDialCode,
   toIsoCountryCode,
   toNationalNumber,
@@ -1139,6 +1140,9 @@ interface ApiCountry {
   currency_code?: string | null;
   currency_decimals?: number | null;
   decimals?: number | null;
+  /** The currency in words, e.g. "دينار" / "Jordanian Dinar". Null for a market without one. */
+  currency_name_ar?: string | null;
+  currency_name_en?: string | null;
   phone_regex?: string | null;
   phone_placeholder?: string | null;
   /** Real E.164 number since the reseed; a format mask on older environments. */
@@ -1203,6 +1207,8 @@ function mapCountry(c: ApiCountry): Country | null {
     currency,
     currencyDecimals:
       c.currency_decimals ?? c.decimals ?? seed?.currencyDecimals ?? decimalsForCurrency(currency),
+    currencyNameAr: toCurrencyName(c.currency_name_ar),
+    currencyNameEn: toCurrencyName(c.currency_name_en),
     phoneRegex,
     // `phone_placeholder` is the mask, and it is what the input's placeholder
     // shows. `phone_example` is only a fallback while an environment still holds

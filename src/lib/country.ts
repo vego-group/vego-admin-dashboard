@@ -24,7 +24,7 @@
  */
 
 import { logger } from '@/lib/logger';
-import type { Country, CurrencyCode, DialCode, IsoCountryCode, VehicleTerm } from '@/types';
+import type { Country, CurrencyCode, DialCode, IsoCountryCode, Locale, VehicleTerm } from '@/types';
 
 /** Coerce a raw API `country_code` into a dial prefix. */
 export function toDialCode(raw: string | number | null | undefined): DialCode | undefined {
@@ -94,6 +94,30 @@ export function seededCurrencyFor(
   return seed?.currency && seed.currencyDecimals !== undefined
     ? { currency: seed.currency, currencyDecimals: seed.currencyDecimals }
     : undefined;
+}
+
+// ── Currency names ───────────────────────────────────────────────────────────
+
+/** A currency name off a payload, trimmed, or undefined when there is none. */
+export function toCurrencyName(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
+
+/**
+ * A currency as a **word**: «دينار» or "Jordanian Dinar", from the country in
+ * the roster that uses it. Its code ("JOD") when no country there names it in
+ * `locale` — never the other language's name. The seed has no names, so an
+ * offline roster gives the code too.
+ *
+ * For labels. An amount keeps its code: see `useFleetContext().formatMoney()`.
+ */
+export function currencyName(countries: Country[], currency: CurrencyCode, locale: Locale): string {
+  const code = currency.toUpperCase();
+  for (const country of countries) {
+    const name = locale === 'ar' ? country.currencyNameAr : country.currencyNameEn;
+    if (name && country.currency?.toUpperCase() === code) return name;
+  }
+  return currency;
 }
 
 // ── Vehicle terminology ──────────────────────────────────────────────────────

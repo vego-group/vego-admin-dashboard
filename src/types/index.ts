@@ -63,6 +63,13 @@ export interface Country {
   nameAr: string;
   currency?: CurrencyCode;
   currencyDecimals?: number;
+  /**
+   * What the currency is called, e.g. 'دينار' | 'Jordanian Dinar', for where it
+   * is written as a word — see `currencyName()`. Each is absent when the
+   * payload has no name in that language, and the code is shown instead.
+   */
+  currencyNameAr?: string;
+  currencyNameEn?: string;
   /** Backend rule for the national number, e.g. '^5[0-9]{8}$'. */
   phoneRegex: string;
   /** Input mask for the national number, e.g. '5X XXX XXXX'. */
