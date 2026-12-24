@@ -517,6 +517,16 @@ export interface DriverSession {
 export type TransactionType   =
   'top_up' | 'fast_charge' | 'battery_swap' | 'refund' | 'bonus' | 'bonus_reversal' | 'other';
 /**
+ * What a wallet row is, as the backend itself classifies it in `label_code`.
+ * It says more than {@link TransactionType} can: a hold is not a charge, and a
+ * welcome credit is not a top-up. `credit` is a credit with no known source.
+ */
+export type TransactionLabelCode =
+  | 'battery_swap_hold' | 'battery_swap_charge' | 'battery_swap_hold_released'
+  | 'fast_charging_hold' | 'fast_charging_charge' | 'fast_charging_hold_released'
+  | 'topup' | 'bonus' | 'bonus_reversal' | 'refund'
+  | 'staff_credit' | 'signup_credit' | 'credit' | 'debit';
+/**
  * The statuses the backend stores, plus `'unknown'` — ours, not the
  * backend's — for anything else it sends. The value it actually sent is kept in
  * {@link WalletTransaction.rawStatus}.
@@ -593,6 +603,16 @@ export interface WalletTransaction {
    * it. Unset for the documented kinds.
    */
   rawType?: string;
+  /**
+   * The row's `label_code`, which names it in place of `type` when present.
+   * Absent when the backend sent none, or one we have no words for.
+   */
+  labelCode?: TransactionLabelCode;
+  /**
+   * The backend's own words (`label`) for a `label_code` we don't know, in the
+   * language the row was requested in. Never set together with `labelCode`.
+   */
+  serverLabel?: string;
   /** How the row was paid. Absent on rows no payment gateway handled (swaps, charging, manual credits). */
   paymentMethod?: TransactionPaymentMethod;
   note?: string;

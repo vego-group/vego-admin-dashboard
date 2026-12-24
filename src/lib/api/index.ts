@@ -73,6 +73,7 @@ import type {
   SavedCard,
   SwappingStation,
   TransactionDirection,
+  TransactionLabelCode,
   TransactionPaymentMethod,
   TransactionType,
   UsagePoint,
@@ -314,6 +315,13 @@ interface ApiTransaction {
    * is one. Seen on the mobile transactions endpoint; expected to match here.
    */
   ledger_type?: string | null;
+  /**
+   * What the row is, as the backend classifies it: "battery_swap_hold",
+   * "topup", … Absent on an older backend. Read by {@link toTransactionLabel}.
+   */
+  label_code?: string | null;
+  /** `label_code` in words, in the language of the request. */
+  label?: string | null;
   /**
    * Row metadata. A top-up a fleet admin made carries the admin's id here,
    * next to `reference_type: "Topup"` (backend reply 2026-10-20).
@@ -885,6 +893,27 @@ function toTransactionType(tx: ApiTransaction): Pick<WalletTransaction, 'type' |
   return kind ? { type: kind } : { type: 'other', rawType };
 }
 
+/** Every `label_code` the backend documents (reply of 2026-12-06, §5). */
+const KNOWN_LABEL_CODES: ReadonlySet<string> = new Set<TransactionLabelCode>([
+  'battery_swap_hold', 'battery_swap_charge', 'battery_swap_hold_released',
+  'fast_charging_hold', 'fast_charging_charge', 'fast_charging_hold_released',
+  'topup', 'bonus', 'bonus_reversal', 'refund',
+  'staff_credit', 'signup_credit', 'credit', 'debit',
+]);
+
+/**
+ * The backend's own classification of the row: its `label_code` when it is one
+ * we have words for, else the `label` it came with. A row with no code, or an
+ * unknown code and no label, gets neither, and {@link toTransactionType} names it.
+ */
+function toTransactionLabel(tx: ApiTransaction): Pick<WalletTransaction, 'labelCode' | 'serverLabel'> {
+  const code = tx.label_code?.trim();
+  if (!code) return {};
+  if (KNOWN_LABEL_CODES.has(code)) return { labelCode: code as TransactionLabelCode };
+  const label = tx.label?.trim();
+  return label ? { serverLabel: label } : {};
+}
+
 /**
  * A top-up made by a fleet admin: `reference_type` "Topup" (namespace and case
  * ignored, as in {@link debitKind}) **and** `meta.initiated_by_fleet_admin_id`.
@@ -972,6 +1001,8 @@ function sanitizeTransaction(tx: ApiTransaction): ApiTransaction {
     note:           txText(raw.note, 'note'),
     reference_type: txText(raw.reference_type, 'reference_type'),
     ledger_type:    txText(raw.ledger_type, 'ledger_type'),
+    label_code:     txText(raw.label_code, 'label_code'),
+    label:          txText(raw.label, 'label'),
     meta:           meta && {
       initiated_by_fleet_admin_id: txText(meta.initiated_by_fleet_admin_id, 'meta.initiated_by_fleet_admin_id'),
     },
@@ -1056,6 +1087,7 @@ function mapTransaction(row: ApiTransaction): WalletTransaction {
     direction,
     signedAmount,
     ...toTransactionType(tx),
+    ...toTransactionLabel(tx),
     paymentMethod: readPaymentMethod(tx.payment_method),
     note:          tx.note ?? tx.description,
     byFleetAdmin:  isFleetAdminTopUp(tx),

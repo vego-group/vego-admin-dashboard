@@ -42,6 +42,23 @@ function interpolate(template: string, params?: Record<string, string | number>)
   );
 }
 
+/**
+ * What `t()` does, in a stated language. Components use `t()`; this is for text
+ * that must not follow the UI language, such as an English column in a CSV.
+ */
+export function translate(locale: Locale, key: string, params?: Record<string, string | number>): string {
+  // A key looked up from data (`MAP[row.status]`) is `undefined` at runtime
+  // whatever its type says, and `resolvePath` would throw on it. A missing
+  // label must never take a page down.
+  if (typeof key !== 'string') return '';
+  const value = resolvePath(dictionaries[locale], key);
+  if (typeof value === 'string') return interpolate(value, params);
+  // Fall back to English if key missing in current locale
+  const fallback = resolvePath(dictionaries.en, key);
+  if (typeof fallback === 'string') return interpolate(fallback, params);
+  return key;
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('en');
 
@@ -66,18 +83,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const t = useCallback<I18nContextValue['t']>(
-    (key, params) => {
-      // A key looked up from data (`MAP[row.status]`) is `undefined` at runtime
-      // whatever its type says, and `resolvePath` would throw on it. A missing
-      // label must never take a page down.
-      if (typeof key !== 'string') return '';
-      const value = resolvePath(dictionaries[locale], key);
-      if (typeof value === 'string') return interpolate(value, params);
-      // Fall back to English if key missing in current locale
-      const fallback = resolvePath(dictionaries.en, key);
-      if (typeof fallback === 'string') return interpolate(fallback, params);
-      return key;
-    },
+    (key, params) => translate(locale, key, params),
     [locale]
   );
 

@@ -17,7 +17,7 @@ import { NoAccessState } from '@/components/ui/NoAccessState';
 import { LoadError } from '@/components/ui/LoadError';
 import { PaymentSettings } from '@/components/wallet/PaymentSettings';
 import { brandLabel } from '@/components/wallet/SavedCardsList';
-import { useI18n } from '@/i18n/I18nProvider';
+import { translate, useI18n } from '@/i18n/I18nProvider';
 import { cn } from '@/lib/cn';
 import { useFleetContext } from '@/hooks/useFleetContext';
 import { useMarketTime } from '@/hooks/useMarketTime';
@@ -29,13 +29,15 @@ import { failureLines, isForbiddenError } from '@/lib/api-errors';
 import { useAuthStore } from '@/store/auth';
 import { fractionDigitsOf, fromMinorUnits, toMinorUnits } from '@/lib/money';
 import type {
-  CurrencyCode, Driver, TransactionType, TransactionStatus, WalletTransaction, WalletStats,
+  CurrencyCode, Driver, TransactionLabelCode, TransactionType, TransactionStatus, WalletTransaction, WalletStats,
 } from '@/types';
 import { logger } from '@/lib/logger';
 
 const PAGE_SIZE = 8;
 
 // ── Config maps ───────────────────────────────────────────────────────────
+
+const NEUTRAL_BADGE = 'bg-slate-100  text-slate-700  dark:bg-slate-500/15  dark:text-slate-300';
 
 // `other` is neutral and keeps the backend's own casing — the raw value is the
 // point of the badge, so it isn't uppercased like the known kinds.
@@ -46,7 +48,7 @@ const TYPE_CLASS: Record<TransactionType, string> = {
   fast_charge:  'bg-blue-100   text-blue-700   dark:bg-blue-500/15   dark:text-blue-400',
   battery_swap: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400',
   refund:       'bg-amber-100  text-amber-700  dark:bg-amber-500/15  dark:text-amber-400',
-  other:        'bg-slate-100  text-slate-700  dark:bg-slate-500/15  dark:text-slate-300 normal-case tracking-normal',
+  other:        `${NEUTRAL_BADGE} normal-case tracking-normal`,
 };
 
 const TYPE_I18N: Record<TransactionType, string> = {
@@ -59,11 +61,44 @@ const TYPE_I18N: Record<TransactionType, string> = {
   other:        'wallet.typeOther',
 };
 
-/** "Top-Up", or "Other (mystery)" for a type no backend document names. */
+/**
+ * The backend's own `label_code`, as a label and the badge's colours. A hold,
+ * its release and the charge it becomes share a colour; the words tell them apart.
+ */
+const LABEL_CODES: Record<TransactionLabelCode, { label: string; className: string }> = {
+  battery_swap_hold:           { label: 'wallet.kindBatterySwapHold',          className: TYPE_CLASS.battery_swap },
+  battery_swap_charge:         { label: 'wallet.kindBatterySwapCharge',        className: TYPE_CLASS.battery_swap },
+  battery_swap_hold_released:  { label: 'wallet.kindBatterySwapHoldReleased',  className: TYPE_CLASS.battery_swap },
+  fast_charging_hold:          { label: 'wallet.kindFastChargingHold',         className: TYPE_CLASS.fast_charge },
+  fast_charging_charge:        { label: 'wallet.kindFastChargingCharge',       className: TYPE_CLASS.fast_charge },
+  fast_charging_hold_released: { label: 'wallet.kindFastChargingHoldReleased', className: TYPE_CLASS.fast_charge },
+  topup:                       { label: 'wallet.kindTopup',                    className: TYPE_CLASS.top_up },
+  bonus:                       { label: 'wallet.kindBonus',                    className: TYPE_CLASS.bonus },
+  bonus_reversal:              { label: 'wallet.kindBonusReversal',            className: TYPE_CLASS.bonus_reversal },
+  refund:                      { label: 'wallet.kindRefund',                   className: TYPE_CLASS.refund },
+  staff_credit:                { label: 'wallet.kindStaffCredit',              className: TYPE_CLASS.top_up },
+  signup_credit:               { label: 'wallet.kindSignupCredit',             className: TYPE_CLASS.top_up },
+  credit:                      { label: 'wallet.kindCredit',                   className: TYPE_CLASS.top_up },
+  debit:                       { label: 'wallet.kindDebit',                    className: NEUTRAL_BADGE },
+};
+
+/**
+ * What the row is: its `label_code` in words, or the backend's own label for a
+ * code we don't know. A row with neither is named from its `type` — "Top-Up", or
+ * "Other (mystery)" for a type no backend document names.
+ */
 function typeLabel(tx: WalletTransaction, t: (key: string, params?: Record<string, string>) => string): string {
+  if (tx.labelCode) return t(LABEL_CODES[tx.labelCode].label);
+  if (tx.serverLabel) return bidiIsolate(tx.serverLabel);
   const key = TYPE_I18N[tx.type];
   if (key && tx.type !== 'other') return t(key);
   return t('wallet.typeOther', { value: bidiIsolate(tx.rawType || '—') });
+}
+
+/** The Type badge's colours, decided by whatever decided its label. */
+function typeClass(tx: WalletTransaction): string {
+  if (tx.labelCode) return LABEL_CODES[tx.labelCode].className;
+  return TYPE_CLASS[tx.type] ?? TYPE_CLASS.other;
 }
 
 /**
@@ -109,6 +144,15 @@ function paymentMethodText(tx: WalletTransaction, t: (key: string) => string): s
 /** The CSV's Type column: our kind, or the backend's own value when we have none. */
 function csvType(tx: WalletTransaction): string {
   return tx.type === 'other' ? (tx.rawType ?? '') : tx.type;
+}
+
+/**
+ * The CSV's Kind column: {@link typeLabel} in English whatever the UI language,
+ * without the invisible characters that wrap a raw value on screen. Only the
+ * backend's own label, for a `label_code` we don't know, is in the UI language.
+ */
+function csvKind(tx: WalletTransaction): string {
+  return typeLabel(tx, (key, params) => translate('en', key, params)).replace(/[\u2068\u2069]/g, '');
 }
 
 // `unknown` is a status the backend sent that we don't know. It renders neutral,
@@ -255,12 +299,16 @@ function exportCsv(
   // Both columns are added at the end, and only once the backend sends
   // `reference`: until then the file is exactly what it was.
   const withReference = rows.some((r) => r.reference);
+  // What each row is, in words. After those two, on the same terms: only once
+  // the backend sends `label_code`. The Type column keeps its own values.
+  const withKind = rows.some((r) => r.labelCode || r.serverLabel);
   const headers = [
     'Date', 'Driver',
     currency ? `Amount (${currency})` : 'Amount',
     'Currency',
     'Type', 'Payment Method', 'Note', 'Status', 'Admin',
     ...(withReference ? ['Reference', 'Transaction ID'] : []),
+    ...(withKind ? ['Kind'] : []),
   ];
   const lines = rows.map((r) => [
     // Market time with its offset ("14 Nov 2026, 11:48 GMT+3"), as on screen.
@@ -274,6 +322,7 @@ function exportCsv(
     csvTextCell(rawStatusOf(r)),
     csvTextCell(r.adminName ?? ''),
     ...(withReference ? [csvTextCell(r.reference ?? ''), csvTextCell(r.id)] : []),
+    ...(withKind ? [csvTextCell(csvKind(r))] : []),
   ].join(','));
   // The BOM is what tells Excel the file is UTF-8. Without it Excel on Windows
   // reads the bytes in the system code page and garbles every Arabic name.
@@ -904,7 +953,7 @@ export default function WalletPage() {
                       <td className="px-5 py-4">
                         <span className={cn(
                           'inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide',
-                          TYPE_CLASS[tx.type] ?? TYPE_CLASS.other,
+                          typeClass(tx),
                         )}>
                           {typeLabel(tx, t)}
                         </span>
